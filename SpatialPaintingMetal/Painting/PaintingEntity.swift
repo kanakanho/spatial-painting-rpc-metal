@@ -155,6 +155,10 @@ struct PaintingEntity: RPCEntity {
         enum CodingKeys: CodingKey {
             case setStrokeColor, removeAllStroke, removeStroke, finishStroke, changeFingerLineWidth, finishControlPoint
         }
+
+        /// 描画のメソッドはどれも再送しない（遅れて届いた点や操作は、かえって線を乱すため）。
+        /// ImmersiveRPCKit の既定は再送ありなので、ここで明示的に切る
+        var allowRetry: Bool { false }
     }
 
     /// 座標を含み、Peer ごとに座標変換して送るメソッド
@@ -176,13 +180,8 @@ struct PaintingEntity: RPCEntity {
             }
         }
 
-        /// 高頻度に送るメソッドは再送しない（遅れて届いた点はかえって線を乱すため）
-        var allowRetry: Bool {
-            switch self {
-            case .addStrokePoint, .moveControlPoint: return false
-            case .addBezierStrokePoints, .addBezierStrokes: return true
-            }
-        }
+        /// 再送しない（BroadcastMethod の allowRetry を参照）
+        var allowRetry: Bool { false }
 
         func applying(affineMatrix m: simd_float4x4) -> Self {
             switch self {
