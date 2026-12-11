@@ -86,7 +86,9 @@ extension [BezierControlPoint] {
 
 /// 通信・ファイル保存用のベジェのストローク
 ///
-/// - Note: JSON のキーと色の表現は `BezierStroke` の旧 Codable 実装と同じ。
+/// - Note: `BezierStroke` は、描画の状態（`version`・`gpuEntry`・`rootTransform` など）を持つ
+///   書き換えられる class なので、そのまま送ったり保存したりしない。RPC の引数とファイルにはこの値の型を使う。
+///   JSON のキーと色の表現（HSBA、`maxRadius` がなければ RGBA）は spatial-painting-rpc の保存形式と同じ。
 struct BezierStrokeData: Codable, Sendable {
     /// 色の成分（値の範囲は 0...1）
     enum ColorComponents: Sendable {
