@@ -45,6 +45,7 @@ final class BezierStroke {
         set {
             storedPoints = newValue
             pointsNeedRebuild = false
+            cachedBounds = nil
         }
     }
     private var storedPoints: [SIMD3<Float>] = []
@@ -54,7 +55,16 @@ final class BezierStroke {
     func appendPoint(_ point: SIMD3<Float>) {
         rebuildPointsIfNeeded()
         storedPoints.append(point)
+        cachedBounds = nil
     }
+
+    /// `points` を囲む箱（点が変わるまで覚えておく）
+    var pointBounds: AxisAlignedBounds? {
+        rebuildPointsIfNeeded()
+        if cachedBounds == nil { cachedBounds = AxisAlignedBounds(storedPoints) }
+        return cachedBounds
+    }
+    private var cachedBounds: AxisAlignedBounds?
 
     /// 曲線を点にするときの、ベジェ 1 区間あたりの点の数（Shaders.metal の bezierResolution と同じ）
     nonisolated static let curveResolution = 16
@@ -62,6 +72,7 @@ final class BezierStroke {
     private func rebuildPointsIfNeeded() {
         guard pointsNeedRebuild else { return }
         pointsNeedRebuild = false
+        cachedBounds = nil
         storedPoints = beziers2Points(beziers: bezierPoints.beziers, resolution: Self.curveResolution)
         if let last = storedPoints.last {
             storedPoints.append(last)

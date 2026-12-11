@@ -574,10 +574,12 @@ final class InteractionModel {
         for (name, m) in modeTransforms {
             result.append(Collider(id: .mode(name), shape: .box(OrientedBox(transform: m, halfExtents: SIMD3(repeating: 0.02)))))
         }
-        for (i, e) in zip(canvas.eraserColliders.indices, canvas.eraserColliders) {
-            result.append(
-                Collider(
-                    id: .clear(strokeId: e.strokeId, index: i), shape: .box(OrientedBox(transform: simd_float4x4(translation: e.position), halfExtents: SIMD3(repeating: EraserCollider.halfExtent)))))
+        // ストロークは中心線との距離で当てる（線の太さの分だけ膨らませる）。
+        // 描き終わったストロークは rootTransform が単位行列なので、points がそのままワールド座標
+        for stroke in canvas.finishedStrokes {
+            guard let bounds = stroke.pointBounds else { continue }
+            let line = PolylineShape(points: stroke.points, radius: stroke.maxRadius, bounds: bounds)
+            result.append(Collider(id: .clear(strokeId: stroke.uuid), shape: .polyline(line)))
         }
         if canvas.isControlMode {
             // 制御点は大量にあるので、指先の近くのものだけ当たり判定に入れる
@@ -647,7 +649,7 @@ final class InteractionModel {
                 initIndexPose = nil
                 selectControl(target)
             }
-        case .clear(let strokeId, _):
+        case .clear(let strokeId):
             if isEraserMode, canvas.tmpStrokes.isEmpty, !canvas.isControlMode {
                 deleteStroke(strokeId)
             } else if isSelectorMode {

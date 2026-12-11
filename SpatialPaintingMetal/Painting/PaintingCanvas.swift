@@ -34,23 +34,12 @@ enum ControlAppearance {
     case faded
 }
 
-/// ストロークを指で消すための当たり判定（元アプリの "clear" エンティティ）
-struct EraserCollider {
-    let strokeId: UUID
-    let position: SIMD3<Float>
-    /// collider.usdz (10 x 10 x 10) を 0.0025 倍した箱の半分
-    static let halfExtent: Float = 0.0125
-}
-
 @MainActor
 @Observable
 final class PaintingCanvas {
     var strokes: [BezierStroke] = []
     var tmpStrokes: [BezierStroke] = []
     var movingStrokes: [BezierStroke] = []
-
-    /// 指で消すための当たり判定
-    var eraserColliders: [EraserCollider] = []
 
     // MARK: ベジェ編集
     var selectedBezier: ControlTarget?
@@ -94,7 +83,6 @@ final class PaintingCanvas {
 
     func reset() {
         strokes.removeAll()
-        eraserColliders.removeAll()
         touch()
     }
 
@@ -201,22 +189,20 @@ final class PaintingCanvas {
             return
         }
         stroke.updateMesh()
-        addEraserColliders(for: stroke)
         individual.currentStroke = nil
         individualStrokeDic[userId] = individual
         touch()
     }
 
-    private func addEraserColliders(for stroke: BezierStroke, points: [SIMD3<Float>]? = nil) {
-        let source = points ?? stroke.points
-        for i in stride(from: source.startIndex, to: source.endIndex, by: 5) {
-            eraserColliders.append(EraserCollider(strokeId: stroke.uuid, position: source[i]))
-        }
+    /// 描き終わったストローク（誰かが描いている途中のものは、消しゴムや選択の対象にしない）
+    var finishedStrokes: [BezierStroke] {
+        let drawing = Set(individualStrokeDic.values.compactMap { $0.currentStroke?.uuid })
+        if drawing.isEmpty { return strokes }
+        return strokes.filter { !drawing.contains($0.uuid) }
     }
 
     func removeStroke(strokeId: UUID) {
         strokes.removeAll { $0.uuid == strokeId }
-        eraserColliders.removeAll { $0.strokeId == strokeId }
         touch()
     }
 
@@ -241,10 +227,6 @@ final class PaintingCanvas {
     }
 
     func finishControlPoint(strokeId: UUID, controlPointId: UUID) {
-        for stroke in strokes where stroke.uuid == strokeId {
-            eraserColliders.removeAll { $0.strokeId == stroke.uuid }
-            addEraserColliders(for: stroke)
-        }
         touch()
     }
 
@@ -259,7 +241,6 @@ final class PaintingCanvas {
         newStroke.bezierPoints = stroke.bezierPoints
         newStroke.isFaceCullingEnabled = isControlMode
         newStroke.updateMesh()
-        addEraserColliders(for: newStroke, points: stroke.points)
         strokes.append(newStroke)
         touch()
     }
@@ -329,7 +310,6 @@ extension PaintingCanvas {
             newStroke.isFaceCullingEnabled = isControlMode
             newStroke.updateMesh()
             strokes.append(newStroke)
-            addEraserColliders(for: newStroke, points: worldPoints)
             newStrokes.append(newStroke)
         }
         tmpStrokes = newStrokes
