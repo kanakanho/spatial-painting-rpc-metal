@@ -903,9 +903,10 @@ final class InteractionModel {
     private func captureFingerTipForAlignment() {
         fingerSignal(true)
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(3))
+            // 指を合わせる猶予の後、静止している間のサンプルを平均して位置を決める（ImmersiveRPCKit と同じ手順）
+            try? await Task.sleep(for: Self.positioningDelay)
+            let position = await captureStableFingerTipPosition()
             fingerSignal(false)
-            let position = latestRightIndexFingerCoordinates.translation3
             let matrix = simd_float4x4(translation: position)
             guard let param = CoordinateTransforms.SetTransformParam.make(peerId: myHash, matrix: matrix) else { return }
             let result = rpc.run(sync: CoordinateTransformEntity.request(.setTransform(param), to: coordinateTransforms.session.otherPeerId))
@@ -930,13 +931,62 @@ final class InteractionModel {
             base = session.B.first
         }
         guard let position = base?.translation3 else { return nil }
-        let offset: Float = 0.3
-        switch session.matrixCount {
-        case 1: return position + SIMD3(0, offset, 0)
-        case 2: return position + SIMD3(offset, 0, 0)
-        case 3: return position + SIMD3(0, 0, offset)
-        default: return position
+        let index = session.matrixCount - 1
+        return position + (Self.guideOffsets.indices.contains(index) ? Self.guideOffsets[index] : .zero)
+    }
+
+    /// 1 点目を基準にした 2 点目以降の目安位置（ImmersiveRPCKit の CoordinateTransforms.guideOffsets と同じ）。
+    /// 点が広がっているほど回転の誤差が小さくなるので、立方体の頂点に近い非共面の配置にしている
+    private static let guideOffsets: [SIMD3<Float>] = {
+        let d: Float = 0.3
+        return [SIMD3(0, d, 0), SIMD3(d, 0, 0), SIMD3(0, 0, d), SIMD3(d, d, 0), SIMD3(0, d, d)]
+    }()
+
+    /// 指先を目標位置へ合わせるための猶予
+    private static let positioningDelay: Duration = .seconds(2)
+    /// 1 回の計測でサンプルを集める時間
+    private static let samplingDuration: Duration = .seconds(1)
+    /// サンプルを取る間隔（約 90Hz）
+    private static let samplingInterval: Duration = .milliseconds(11)
+    /// 手が動いていて計測をやり直す最大回数
+    private static let maxSamplingAttempts = 3
+
+    /// 右手人差し指の位置を一定時間集め、外れ値を除いた平均を返す。
+    /// 手が動いていたら計測し直し、最後まで安定しなければいちばんばらつきの小さい結果を使う
+    private func captureStableFingerTipPosition() async -> SIMD3<Float> {
+        var best: (position: SIMD3<Float>, deviation: Float)?
+        for _ in 0..<Self.maxSamplingAttempts {
+            var samples: [SIMD3<Float>] = []
+            let clock = ContinuousClock()
+            let deadline = clock.now.advanced(by: Self.samplingDuration)
+            while clock.now < deadline {
+                samples.append(latestRightIndexFingerCoordinates.translation3)
+                try? await Task.sleep(for: Self.samplingInterval)
+            }
+            guard let estimate = Self.robustMeanPosition(of: samples) else { continue }
+            if best == nil || estimate.deviation < best!.deviation {
+                best = (estimate.position, estimate.deviation)
+            }
+            if estimate.stable { break }
         }
+        return best?.position ?? latestRightIndexFingerCoordinates.translation3
+    }
+
+    /// 成分ごとの中央値から 1 cm を超えて離れたサンプルを除いた平均と、そのばらつき。
+    /// ばらつき 5 mm 以下で、7 割以上のサンプルが残れば静止していたとみなす
+    private static func robustMeanPosition(of samples: [SIMD3<Float>]) -> (position: SIMD3<Float>, deviation: Float, stable: Bool)? {
+        guard !samples.isEmpty else { return nil }
+        func median(_ v: [Float]) -> Float {
+            let s = v.sorted(), m = s.count / 2
+            return s.count % 2 == 0 ? (s[m - 1] + s[m]) / 2 : s[m]
+        }
+        let center = SIMD3(median(samples.map(\.x)), median(samples.map(\.y)), median(samples.map(\.z)))
+        let inliers = samples.filter { simd_distance($0, center) <= 0.01 }
+        guard !inliers.isEmpty else { return (center, 0, false) }
+        let mean = inliers.reduce(.zero, +) / Float(inliers.count)
+        let deviation = (inliers.reduce(0) { $0 + simd_distance_squared($1, mean) } / Float(inliers.count)).squareRoot()
+        let stable = deviation <= 0.005 && Float(inliers.count) >= 0.7 * Float(samples.count)
+        return (mean, deviation, stable)
     }
 
     // MARK: - 描画するシーンの組み立て
