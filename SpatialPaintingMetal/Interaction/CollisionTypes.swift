@@ -82,6 +82,17 @@ struct AxisAlignedBounds {
         }
     }
 
+    var center: SIMD3<Float> { (lower + upper) * 0.5 }
+    var size: SIMD3<Float> { upper - lower }
+
+    /// 2 つの箱を両方とも囲む箱
+    func union(_ other: AxisAlignedBounds) -> AxisAlignedBounds {
+        var result = self
+        result.lower = simd_min(lower, other.lower)
+        result.upper = simd_max(upper, other.upper)
+        return result
+    }
+
     func contains(_ p: SIMD3<Float>, margin: Float) -> Bool {
         all(p .>= lower - margin) && all(p .<= upper + margin)
     }

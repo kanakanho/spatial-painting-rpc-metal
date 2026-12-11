@@ -60,7 +60,6 @@ final class PaintingCanvas {
     private(set) var controlAppearanceRevisions: [UUID: Int] = [:]
 
     // MARK: 読み込み中ストロークのバウンディングボックス
-    var tmpBoundingBox: BoundingBoxCube = BoundingBoxCube()
     var boundingBoxCenter: SIMD3<Float> = .zero
     var boundingBoxSize: SIMD3<Float> = SIMD3<Float>(repeating: 0.1)
     var boundingBoxTranslation: SIMD3<Float> = .zero
@@ -235,24 +234,16 @@ extension PaintingCanvas {
         if strokes.isEmpty { return }
         for stroke in strokes { addTmpStroke(stroke) }
 
-        generateBoundingBox()
-        generateInputTargetEntity()
-
-        for stroke in tmpStrokes {
-            stroke.bezierPoints = points2Beziers(strokeId: stroke.uuid, points: stroke.points)
-        }
-        isBoundingBoxVisible = true
-        updateTmpStrokeTransforms()
-    }
-
-    private func generateInputTargetEntity() {
-        let minC = tmpBoundingBox.corners[.minXMinYMinZ]!
-        let maxC = tmpBoundingBox.corners[.maxXMaxYMaxZ]!
-        boundingBoxSize = maxC - minC
-        boundingBoxCenter = tmpBoundingBox.center
+        // 一時ストロークの点を囲む箱を、動かすための箱にする（動かす前なので回転なし・等倍）
+        let bounds = tmpStrokes.compactMap(\.pointBounds).reduce(nil) { $0?.union($1) ?? $1 }
+        boundingBoxSize = bounds?.size ?? .zero
+        boundingBoxCenter = bounds?.center ?? .zero
         boundingBoxTranslation = boundingBoxCenter
         boundingBoxRotation = simd_quatf(angle: 0, axis: [0, 1, 0])
         boundingBoxScale = .one
+
+        isBoundingBoxVisible = true
+        updateTmpStrokeTransforms()
     }
 
     func addTmpStroke(_ stroke: BezierStroke) {
@@ -325,48 +316,5 @@ extension PaintingCanvas {
             stroke.maxRadius = lineWidth
             stroke.updateMesh(false)
         }
-    }
-
-    struct BoundingBoxCube {
-        enum Corner: Int, CaseIterable {
-            case minXMinYMinZ, maxXMinYMinZ, minXMaxYMinZ, maxXMaxYMinZ
-            case minXMinYMaxZ, maxXMinYMaxZ, minXMaxYMaxZ, maxXMaxYMaxZ
-        }
-
-        let corners: [Corner: SIMD3<Float>]
-
-        init() {
-            corners = Dictionary(uniqueKeysWithValues: Corner.allCases.map { ($0, SIMD3<Float>.zero) })
-        }
-
-        init(corners: [Corner: SIMD3<Float>]) {
-            self.corners = corners
-        }
-
-        var center: SIMD3<Float> {
-            corners.values.reduce(SIMD3<Float>.zero, +) / Float(corners.count)
-        }
-    }
-
-    private func generateBoundingBox() {
-        guard !tmpStrokes.isEmpty else { return }
-        var minP = SIMD3<Float>(repeating: .greatestFiniteMagnitude)
-        var maxP = SIMD3<Float>(repeating: -.greatestFiniteMagnitude)
-        for stroke in tmpStrokes {
-            for p in stroke.points {
-                minP = simd_min(minP, p)
-                maxP = simd_max(maxP, p)
-            }
-        }
-        tmpBoundingBox = BoundingBoxCube(corners: [
-            .minXMinYMinZ: SIMD3(minP.x, minP.y, minP.z),
-            .maxXMinYMinZ: SIMD3(maxP.x, minP.y, minP.z),
-            .minXMaxYMinZ: SIMD3(minP.x, maxP.y, minP.z),
-            .maxXMaxYMinZ: SIMD3(maxP.x, maxP.y, minP.z),
-            .minXMinYMaxZ: SIMD3(minP.x, minP.y, maxP.z),
-            .maxXMinYMaxZ: SIMD3(maxP.x, minP.y, maxP.z),
-            .minXMaxYMaxZ: SIMD3(minP.x, maxP.y, maxP.z),
-            .maxXMaxYMaxZ: SIMD3(maxP.x, maxP.y, maxP.z),
-        ])
     }
 }
