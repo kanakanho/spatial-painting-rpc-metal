@@ -219,6 +219,10 @@ final class PaintingCanvas {
         newStroke.maxRadius = stroke.maxRadius
         newStroke.setActiveColor(color: stroke.activeColor)
         newStroke.bezierPoints = stroke.bezierPoints
+        if stroke.bezierPoints.beziers.isEmpty {
+            // ベジェにできなかった線（点が少ないなど）は、点の列から描く
+            newStroke.points = stroke.points
+        }
         newStroke.updateMesh()
         strokes.append(newStroke)
     }

@@ -229,11 +229,11 @@ extension [BezierControlPoint] {
     }
 }
 
-/// 点列にベジェをフィットさせて制御点にする
+/// 点列にベジェをフィットさせて制御点にする（1 区間でもベジェにする。当てはめられなければ空）
 @MainActor
 func points2Beziers(strokeId: UUID, points: [SIMD3<Float>], maxError: Float = 0.0001) -> [BezierControlPoint] {
     let fitted = BezierFitter.fitCurve(points: points, maxError: maxError)
-    guard fitted.count >= 3, let end = fitted.first?[0], let endControl = fitted.first?[1] else { return [] }
+    guard let end = fitted.first?[0], let endControl = fitted.first?[1] else { return [] }
     var result: [BezierControlPoint] = []
     let start = BezierControlPoint(strokeId: strokeId)
     start.add(point: end, pn: .end)
