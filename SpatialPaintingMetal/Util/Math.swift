@@ -39,11 +39,6 @@ extension simd_float4x4 {
     }
 }
 
-/// 4x4 のアフィン行列を 3 次元の点に適用する
-func matmul4x4x3x1(_ m: simd_float4x4, _ v: SIMD3<Float>) -> SIMD3<Float> {
-    m.transformPoint(v)
-}
-
 func clampValue(_ v: Float, min minV: Float, max maxV: Float) -> Float {
     Swift.min(Swift.max(v, minV), maxV)
 }
