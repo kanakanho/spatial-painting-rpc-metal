@@ -73,6 +73,44 @@ final class GPUArena<Element> {
         }
     }
 
+    /// 使用範囲（highWater）までのうち、使われていない要素の数（手放した領域と、再利用待ちの領域）
+    var unusedCount: Int {
+        freeRanges.reduce(0) { $0 + $1.count } + pendingFrees.reduce(0) { $0 + $1.range.count }
+    }
+
+    /// 穴が多すぎて、詰め直したほうがよいか（描画は使用範囲全体を対象にするので、穴の分も毎フレーム読み飛ばしている）
+    var needsCompaction: Bool {
+        let unused = unusedCount
+        return unused >= Self.compactionMinUnused && unused * 4 >= highWater
+    }
+
+    /// 詰め直すのは、使われていない要素がこの数以上、かつ使用範囲の 1/4 以上のとき
+    private static var compactionMinUnused: Int { 4096 }
+
+    /// 生きている領域を新しいバッファの先頭から隙間なく並べ直し、新しい位置を同じ順で返す。
+    /// 古いバッファは書き換えない（描画中のフレームや前のスナップショットがまだ読んでいる）ので、
+    /// 再利用待ちを待たずに全部の空きをすぐ使える。
+    func compact(_ ranges: [Range<Int>]) -> [Range<Int>] {
+        let live = ranges.reduce(0) { $0 + $1.count }
+        let newBuffer = GPUArena.makeBuffer(capacity: capacity, label: label)
+        var cursor = 0
+        var result: [Range<Int>] = []
+        result.reserveCapacity(ranges.count)
+        for range in ranges {
+            guard !range.isEmpty else { result.append(0..<0); continue }
+            (newBuffer.contents() + cursor * stride).copyMemory(from: buffer.contents() + range.lowerBound * stride,
+                                                              byteCount: range.count * stride)
+            result.append(cursor..<(cursor + range.count))
+            cursor += range.count
+        }
+        assert(cursor == live)
+        buffer = newBuffer
+        highWater = cursor
+        freeRanges.removeAll()
+        pendingFrees.removeAll()
+        return result
+    }
+
     private func allocate(_ count: Int) -> Range<Int> {
         // 最初に収まる空き領域
         if let i = freeRanges.firstIndex(where: { $0.count >= count }) {
@@ -183,6 +221,21 @@ final class StrokeGPUStore {
             entry.version = stroke.version
         }
         return entry.pointRange.count >= 2 || !entry.segmentRange.isEmpty ? entry : nil
+    }
+
+    /// tick の最初（スナップショットを作る前）に呼ぶ。穴が多いバッファを詰め直す
+    func beginTick() {
+        let live = Array(entries.values)
+        if points.needsCompaction {
+            for (entry, range) in zip(live, points.compact(live.map(\.pointRange))) { entry.pointRange = range }
+        }
+        if segments.needsCompaction {
+            for (entry, range) in zip(live, segments.compact(live.map(\.segmentRange))) { entry.segmentRange = range }
+        }
+        for category in ControlCategory.allCases where controls[category.rawValue].needsCompaction {
+            let ranges = controls[category.rawValue].compact(live.map { $0.controlRanges[category.rawValue] })
+            for (entry, range) in zip(live, ranges) { entry.controlRanges[category.rawValue] = range }
+        }
     }
 
     /// 制御点を `key` が変わったときだけ書き直す

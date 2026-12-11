@@ -221,7 +221,8 @@ static float3 curveSample(const device BezierSegment *segments, uint start, uint
 }
 
 /// ベジェのストロークを、制御点から曲線を復元しながら帯として描く。
-/// 1 インスタンス = 1 区間で、区間内の bezierResolution - 1 個の四角形（6 頂点ずつ）を描く。
+/// 1 インスタンス = 1 区間の triangle strip。曲線上の 1 点につき帯の両側の 2 頂点（偶数 -、奇数 +）で、
+/// 区間の bezierResolution 点 × 2 頂点を描く（インスタンスごとに strip は切れる）。
 /// 太さと接線は CPU で点にしていたときと同じ式（前の点との距離で細くし、前後の点の差を接線にする）
 vertex VertexOut bezierStrokeVertex(uint vid [[vertex_id]],
                                     uint iid [[instance_id]],
@@ -238,11 +239,8 @@ vertex VertexOut bezierStrokeVertex(uint vid [[vertex_id]],
     if (iid < start || iid >= start + count || (pass.mode == 0 && info.points.z == 0)) {
         return discardedVertex(amp);
     }
-    uint quad = vid / 6;
-    uint corner = vid % 6;
-    // 四角形の角: 0 (q,-) 1 (q,+) 2 (q+1,-) / 3 (q+1,-) 4 (q,+) 5 (q+1,+)
-    uint q = quad + ((corner == 2 || corner == 3 || corner == 5) ? 1 : 0);
-    float side = (corner == 1 || corner == 4 || corner == 5) ? 1.0 : -1.0;
+    uint q = vid >> 1;
+    float side = (vid & 1) ? 1.0 : -1.0;
     int i = int((iid - start) * (bezierResolution - 1) + q);
 
     float3 p = curveSample(segments, start, count, i);

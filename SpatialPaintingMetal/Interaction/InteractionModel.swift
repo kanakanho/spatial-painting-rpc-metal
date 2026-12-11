@@ -1073,6 +1073,7 @@ final class InteractionModel {
         // ベジェ編集中は、制御点もストロークごとに作り置きし、ストロークか見た目（選択状態）が変わったときだけ作り直す
         let controlStrokes = canvas.isControlMode ? Set(canvas.strokes.map(ObjectIdentifier.init)) : []
         if !canvas.isControlMode { gpuStore.releaseAllControls() }
+        gpuStore.beginTick()
         snapshot.strokes.reserveCapacity(canvas.strokes.count + canvas.tmpStrokes.count)
         for stroke in canvas.strokes + canvas.tmpStrokes {
             guard let entry = gpuStore.entry(for: stroke, makeGeometry: { Self.makeStrokeGeometry(stroke, slot: $0) }) else { continue }

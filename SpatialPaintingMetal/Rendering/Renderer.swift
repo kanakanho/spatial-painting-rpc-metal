@@ -36,8 +36,8 @@ final class Renderer: @unchecked Sendable {
     private let strokeTranslucent: MTLRenderPipelineState
     private let meshDepthOnly: MTLRenderPipelineState
     private let strokeDepthOnly: MTLRenderPipelineState
-    /// ベジェ 1 区間の頂点数（BezierStroke.curveResolution - 1 個の四角形 × 6）
-    private static let bezierVerticesPerSegment = (BezierStroke.curveResolution - 1) * 6
+    /// ベジェ 1 区間の頂点数（triangle strip で、曲線上の 1 点につき帯の両側の 2 頂点）
+    private static let bezierVerticesPerSegment = BezierStroke.curveResolution * 2
     /// ベジェのストローク（GPU で曲線を復元する）
     private let bezierOpaque: MTLRenderPipelineState
     private let bezierTranslucent: MTLRenderPipelineState
@@ -315,7 +315,7 @@ final class Renderer: @unchecked Sendable {
                 encoder.setRenderPipelineState(bezierOpaque)
                 encoder.setVertexBuffer(shared.segments, offset: 0, index: 8)
                 setPass(mode: 0)
-                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: Self.bezierVerticesPerSegment,
+                encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: Self.bezierVerticesPerSegment,
                                        instanceCount: shared.segmentCount)
             }
             // 制御点（不透明の箱・球）も種類ごとに 1 回
@@ -383,7 +383,7 @@ final class Renderer: @unchecked Sendable {
                     for (pipelineState, depth) in [(bezierDepthOnly, depthWrite), (bezierTranslucent, depthNearestOnly)] {
                         encoder.setDepthStencilState(depth)
                         encoder.setRenderPipelineState(pipelineState)
-                        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: Self.bezierVerticesPerSegment,
+                        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: Self.bezierVerticesPerSegment,
                                                instanceCount: stroke.segmentRange.count, baseInstance: stroke.segmentRange.lowerBound)
                     }
                 } else {
