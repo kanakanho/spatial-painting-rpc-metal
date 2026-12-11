@@ -273,22 +273,20 @@ extension PaintingCanvas {
         OrientedBox(transform: boundingBoxTransform, halfExtents: boundingBoxSize * 0.5)
     }
 
-    func confirmTmpStrokes() {
-        if tmpStrokes.isEmpty { return }
-        var newStrokes: [BezierStroke] = []
-        for stroke in tmpStrokes {
+    /// 一時ストロークを、確定する線のデータ（ワールド座標・新しい UUID）にする。
+    /// キャンバスには足さない（足すのは、RPC の addBezierStrokes を自分の端末で実行したとき）
+    func confirmedTmpStrokeData() -> [BezierStrokeData] {
+        tmpStrokes.map { stroke in
             let worldPoints = stroke.points.map { stroke.rootTransform.transformPoint($0) }
             let uuid = UUID()
-            let newStroke = BezierStroke(uuid: uuid, originalMaxRadius: stroke.originalMaxRadius)
-            newStroke.maxRadius = stroke.maxRadius
-            newStroke.setActiveColor(color: stroke.activeColor)
-            newStroke.points = worldPoints
-            newStroke.bezierPoints = points2Beziers(strokeId: uuid, points: worldPoints)
-            newStroke.updateMesh()
-            strokes.append(newStroke)
-            newStrokes.append(newStroke)
+            return BezierStrokeData(
+                uuid: uuid,
+                points: worldPoints,
+                color: .init(stroke.activeColor),
+                maxRadius: stroke.maxRadius,
+                bezierPoints: points2Beziers(strokeId: uuid, points: worldPoints).map(\.data)
+            )
         }
-        tmpStrokes = newStrokes
     }
 
     func clearTmpStrokes() {
@@ -302,11 +300,11 @@ extension PaintingCanvas {
         movingStrokes.append(stroke)
     }
 
-    func confirmMovingStrokes() -> Bool {
-        if movingStrokes.isEmpty { return false }
-        confirmTmpStrokes()
+    /// 動かしていた線があれば、確定する線のデータを返して、動かす対象から外す
+    func takeMovingStrokesForConfirm() -> [BezierStrokeData] {
+        if movingStrokes.isEmpty { return [] }
         movingStrokes.removeAll()
-        return true
+        return confirmedTmpStrokeData()
     }
 
     func changeColorOfMovingStrokes(_ color: UIColor) {

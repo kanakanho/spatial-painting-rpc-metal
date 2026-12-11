@@ -56,6 +56,11 @@ final class AppModel {
                 RPCEntityRegistration<CoordinateTransformEntity>(handler: coordinateTransforms),
             ]
         )
+        // run(transforming:) で Peer ごとのアフィン行列を自動で当てる（README の書き方）。
+        // 共有前に描いても自分の端末での実行が通るよう、座標合わせの画面を開く前の起動時から設定しておく
+        rpcModel.affineMatrixProvider = { [weak coordinateTransforms] peerId in
+            coordinateTransforms?.affineMatrixs[peerId]
+        }
         interaction = InteractionModel(app: self)
         // 相手を早く見つけられるよう、起動時から探索を始める（イマーシブ空間を閉じたら止め、開き直したらまた始める）
         startSync()

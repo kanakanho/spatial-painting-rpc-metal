@@ -151,16 +151,6 @@ final class BezierStroke {
             bezierPoints: bezierPoints.map(\.data)
         )
     }
-
-    /// 座標変換を適用した送信用のデータ
-    ///
-    /// - Note: `points` には root の transform とアフィン変換を、`bezierPoints` にはアフィン変換のみを適用する
-    func transferData(affine: simd_float4x4) -> BezierStrokeData {
-        var data = self.data
-        data.points = points.map { matmul4x4x3x1(affine, rootTransform.transformPoint($0)) }
-        data.bezierPoints = data.bezierPoints.map { $0.applying(affine) }
-        return data
-    }
 }
 
 /// ベジェの制御点（端点 + 前後のハンドル）
@@ -236,10 +226,6 @@ extension [BezierControlPoint] {
 
     func add(pointId: UUID, point: SIMD3<Float>, pn: ControlPointType) {
         first(where: { $0.uuid == pointId })?.add(point: point, pn: pn)
-    }
-
-    func transferData(affine: simd_float4x4) -> [BezierPointData] {
-        map { $0.data.applying(affine) }
     }
 }
 

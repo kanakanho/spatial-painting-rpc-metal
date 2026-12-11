@@ -139,11 +139,7 @@ struct ExternalStrokeView: View {
     }
 
     private func confirmLoadedStrokes() {
-        appModel.paintingCanvas.confirmTmpStrokes()
-        let tmpStrokes = appModel.paintingCanvas.tmpStrokes
-        appModel.rpcModel.sendTransformed(affineMatrixs: appModel.coordinateTransforms.affineMatrixs) { affine in
-            .addBezierStrokes(.init(strokes: tmpStrokes.map { $0.transferData(affine: affine) }))
-        }
+        appModel.interaction.addStrokesToAll(appModel.paintingCanvas.confirmedTmpStrokeData())
         appModel.paintingCanvas.clearTmpStrokes()
         // isLoading を false にしてロードモードを終了
         isLoading = false

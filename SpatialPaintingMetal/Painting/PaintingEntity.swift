@@ -190,8 +190,7 @@ struct PaintingEntity: RPCEntity {
             case .addBezierStrokePoints(let p):
                 return .addBezierStrokePoints(.init(userId: p.userId, bezierPoints: p.bezierPoints.map { $0.applying(m) }))
             case .addBezierStrokes(let p):
-                // 送信前に transferData で変換済みのものを渡すので、ここでは変換しない
-                return .addBezierStrokes(p)
+                return .addBezierStrokes(.init(strokes: p.strokes.map { $0.applying(m) }))
             case .moveControlPoint(let p):
                 return .moveControlPoint(.init(strokeId: p.strokeId, controlPointId: p.controlPointId, controlType: p.controlType, newPosition: matmul4x4x3x1(m, p.newPosition)))
             }
@@ -199,22 +198,6 @@ struct PaintingEntity: RPCEntity {
 
         enum CodingKeys: CodingKey {
             case addStrokePoint, addBezierStrokePoints, addBezierStrokes, moveControlPoint
-        }
-    }
-}
-
-extension RPCModel {
-    /// 自端末では実行せず、座標共有済みの Peer へ変換済みのリクエストを送る
-    /// （元アプリの `sendRequest(_:mcPeerId:)` で各 Peer に送っていた処理）
-    @MainActor
-    func sendTransformed(
-        affineMatrixs: [Int: simd_float4x4],
-        _ makeMethod: (simd_float4x4) -> PaintingEntity.UnicastMethod
-    ) {
-        let myHash = mcPeerIDUUIDWrapper.mine.hash
-        run(transforming: .peers(Array(affineMatrixs.keys))) { peerId in
-            guard peerId != myHash, let affine = affineMatrixs[peerId] else { return nil }
-            return PaintingEntity.request(makeMethod(affine), to: peerId)
         }
     }
 }

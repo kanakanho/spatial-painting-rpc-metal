@@ -56,6 +56,14 @@ struct BezierStrokeData: Codable, Sendable {
         self.bezierPoints = bezierPoints
     }
 
+    /// 点とベジェの制御点にアフィン変換を当てたもの
+    func applying(_ affine: simd_float4x4) -> BezierStrokeData {
+        var data = self
+        data.points = points.map { matmul4x4x3x1(affine, $0) }
+        data.bezierPoints = bezierPoints.map { $0.applying(affine) }
+        return data
+    }
+
     enum CodingKeys: String, CodingKey {
         case uuid
         case points

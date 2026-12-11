@@ -448,11 +448,8 @@ final class InteractionModel {
             finishOwnStroke()
         }
         let uuid = UUID()
-        canvas.addPoint(uuid, pos, userId: myId)
-        let param = Painting.AddStrokePointParam(uuid: uuid, point: pos, userId: myId)
-        rpc.sendTransformed(affineMatrixs: coordinateTransforms.affineMatrixs) { affine in
-            PaintingEntity.UnicastMethod.addStrokePoint(param).applying(affineMatrix: affine)
-        }
+        // 自分の端末でも実行し、座標合わせの済んだ Peer には座標を変換して送る
+        rpc.run(transforming: .all, PaintingEntity.self, .addStrokePoint(.init(uuid: uuid, point: pos, userId: myId)))
     }
 
     private func moveSelectedControlPoint() {
@@ -473,11 +470,8 @@ final class InteractionModel {
         let dist = distance(initPos, pos)
         if dist < 0.01 || dist > 0.5 { return }
         let newPosition = canvas.selectedBezierPosition + pos - initPos
-        canvas.moveControlPoint(strokeId: target.strokeId, controlPointId: target.pointId, controlType: target.type, newPosition: newPosition)
         let param = Painting.MoveControlPointParam(strokeId: target.strokeId, controlPointId: target.pointId, controlType: target.type, newPosition: newPosition)
-        rpc.sendTransformed(affineMatrixs: coordinateTransforms.affineMatrixs) { affine in
-            PaintingEntity.UnicastMethod.moveControlPoint(param).applying(affineMatrix: affine)
-        }
+        rpc.run(transforming: .all, PaintingEntity.self, .moveControlPoint(param))
     }
 
     private func manipulateBoundingBox() {
@@ -659,7 +653,7 @@ final class InteractionModel {
             shareMyStrokeStyle(color: .white)
             palette.setActiveColor(color: .white)
             fingerAppearances[finger] = .plain(.silver)
-            if canvas.confirmMovingStrokes() { sendTmpStrokes() }
+            addStrokesToAll(canvas.takeMovingStrokesForConfirm())
             canvas.clearTmpStrokes()
             isSelectorMode = false
         case .mode("edit"):
@@ -667,13 +661,13 @@ final class InteractionModel {
             canvas.setIsControlMode(false)
             resetColor()
             fingerAppearances[finger] = .metal(.silver)
-            if canvas.confirmMovingStrokes() { sendTmpStrokes() }
+            addStrokesToAll(canvas.takeMovingStrokesForConfirm())
             canvas.clearTmpStrokes()
             isEraserMode = false
             isSelectorMode = true
         case .mode("bezier"):
             authoringMode = .bezier
-            if canvas.confirmMovingStrokes() { sendTmpStrokes() }
+            addStrokesToAll(canvas.takeMovingStrokesForConfirm())
             canvas.clearTmpStrokes()
             resetColor()
             fingerAppearances[finger] = .plain(UIColor.silver.withAlphaComponent(0.2))
@@ -799,18 +793,14 @@ final class InteractionModel {
         guard canvas.individualStrokeDic[myId]?.currentStroke != nil,
             let bezierStroke = canvas.individualPoints2Bezier(userId: myId)
         else { return }
-        let points = bezierStroke.bezierPoints.map(\.data)
-        rpc.sendTransformed(affineMatrixs: coordinateTransforms.affineMatrixs) { affine in
-            .addBezierStrokePoints(.init(userId: self.myId, bezierPoints: points.map { $0.applying(affine) }))
-        }
+        rpc.run(transforming: .all, PaintingEntity.self, .addBezierStrokePoints(.init(userId: myId, bezierPoints: bezierStroke.bezierPoints.map(\.data))))
         rpc.run(syncAll: PaintingEntity.request(.finishStroke(.init(userId: myId))))
     }
 
-    private func sendTmpStrokes() {
-        let tmp = canvas.tmpStrokes
-        rpc.sendTransformed(affineMatrixs: coordinateTransforms.affineMatrixs) { affine in
-            .addBezierStrokes(.init(strokes: tmp.map { $0.transferData(affine: affine) }))
-        }
+    /// 確定した線を、自分を含む全員のキャンバスに足す（自分の端末では RPC の実行で足す）
+    func addStrokesToAll(_ strokes: [BezierStrokeData]) {
+        guard !strokes.isEmpty else { return }
+        rpc.run(transforming: .all, PaintingEntity.self, .addBezierStrokes(.init(strokes: strokes)))
     }
 
     private func toggleStrokeWindow() {
@@ -818,8 +808,7 @@ final class InteractionModel {
         if !wrapper.isFileManagerActive {
             app.openWindowAction?("ExternalStroke")
         } else {
-            canvas.confirmTmpStrokes()
-            sendTmpStrokes()
+            addStrokesToAll(canvas.confirmedTmpStrokeData())
             canvas.clearTmpStrokes()
             app.dismissWindowAction?("ExternalStroke")
         }
