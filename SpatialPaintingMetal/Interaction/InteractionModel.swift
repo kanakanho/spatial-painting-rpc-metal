@@ -793,7 +793,7 @@ final class InteractionModel {
         guard canvas.individualStrokeDic[myId]?.currentStroke != nil,
             let bezierStroke = canvas.individualPoints2Bezier(userId: myId)
         else { return }
-        rpc.run(transforming: .all, PaintingEntity.self, .addBezierStrokePoints(.init(userId: myId, bezierPoints: bezierStroke.bezierPoints.map(\.data))))
+        rpc.run(transforming: .all, PaintingEntity.self, .addBezierStrokePoints(.init(userId: myId, bezierPoints: bezierStroke.bezierPoints)))
         rpc.run(syncAll: PaintingEntity.request(.finishStroke(.init(userId: myId))))
     }
 

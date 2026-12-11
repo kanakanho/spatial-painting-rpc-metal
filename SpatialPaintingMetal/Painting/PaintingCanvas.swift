@@ -279,7 +279,7 @@ extension PaintingCanvas {
                 points: worldPoints,
                 color: .init(stroke.activeColor),
                 maxRadius: stroke.maxRadius,
-                bezierPoints: points2Beziers(strokeId: uuid, points: worldPoints).map(\.data)
+                bezierPoints: points2Beziers(strokeId: uuid, points: worldPoints)
             )
         }
     }

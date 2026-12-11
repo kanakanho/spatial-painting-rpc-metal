@@ -112,7 +112,7 @@ final class BezierStroke {
     /// 通信・ファイル保存用のデータから生成する
     convenience init(data: BezierStrokeData) {
         self.init(uuid: data.uuid, points: data.points, color: data.color.uiColor, maxRadius: data.maxRadius)
-        self.bezierPoints = data.bezierPoints.map { BezierControlPoint(data: $0) }
+        self.bezierPoints = data.bezierPoints
     }
 
     func updateMaxRadiusAndRemesh(scaleFactor: Float) {
@@ -148,84 +148,8 @@ final class BezierStroke {
             points: points,
             color: .init(activeColor),
             maxRadius: maxRadius,
-            bezierPoints: bezierPoints.map(\.data)
+            bezierPoints: bezierPoints
         )
-    }
-}
-
-/// ベジェの制御点（端点 + 前後のハンドル）
-@MainActor
-final class BezierControlPoint {
-    let uuid: UUID
-    let strokeId: UUID
-
-    var end: SIMD3<Float>?
-    var startControl: SIMD3<Float>?
-    var endControl: SIMD3<Float>?
-
-    init(strokeId: UUID, pointId: UUID = UUID()) {
-        self.strokeId = strokeId
-        self.uuid = pointId
-    }
-
-    convenience init(data: BezierPointData) {
-        self.init(strokeId: data.strokeId, pointId: data.uuid)
-        end = data.end
-        startControl = data.startControl
-        endControl = data.endControl
-    }
-
-    var data: BezierPointData {
-        BezierPointData(uuid: uuid, strokeId: strokeId, end: end, startControl: startControl, endControl: endControl)
-    }
-
-    func position(of type: ControlPointType) -> SIMD3<Float>? {
-        switch type {
-        case .end: return end
-        case .startControl: return startControl
-        case .endControl: return endControl
-        }
-    }
-
-    /// 点を設定する（ハンドルは端点を中心に点対称に動く）
-    func add(point: SIMD3<Float>, pn: ControlPointType) {
-        guard let end = end else {
-            if pn == .end { self.end = point }
-            return
-        }
-        switch pn {
-        case .endControl:
-            endControl = point
-            startControl = end + (end - point)
-        case .startControl:
-            startControl = point
-            endControl = end + (end - point)
-        case .end:
-            let diff = end - point
-            self.end = point
-            if let s = startControl, let e = endControl {
-                startControl = s - diff
-                endControl = e - diff
-            }
-        }
-    }
-}
-
-@MainActor
-extension [BezierControlPoint] {
-    /// 隣り合う 2 点から 3 次ベジェの 4 点を作る
-    var beziers: [[SIMD3<Float>]] {
-        guard count >= 2 else { return [] }
-        var result: [[SIMD3<Float>]] = []
-        for i in 0..<(count - 1) {
-            let list = [self[i].end, self[i].endControl, self[i + 1].startControl, self[i + 1].end].compactMap { $0 }
-            if list.count == 4 { result.append(list) }
-        }
-        return result
-    }
-
-    func add(pointId: UUID, point: SIMD3<Float>, pn: ControlPointType) {
-        first(where: { $0.uuid == pointId })?.add(point: point, pn: pn)
     }
 }
 
@@ -235,12 +159,12 @@ func points2Beziers(strokeId: UUID, points: [SIMD3<Float>], maxError: Float = 0.
     let fitted = BezierFitter.fitCurve(points: points, maxError: maxError)
     guard let end = fitted.first?[0], let endControl = fitted.first?[1] else { return [] }
     var result: [BezierControlPoint] = []
-    let start = BezierControlPoint(strokeId: strokeId)
+    var start = BezierControlPoint(strokeId: strokeId)
     start.add(point: end, pn: .end)
     start.add(point: endControl, pn: .endControl)
     result.append(start)
     for segment in fitted {
-        let p = BezierControlPoint(strokeId: strokeId)
+        var p = BezierControlPoint(strokeId: strokeId)
         p.add(point: segment[3], pn: .end)
         p.add(point: segment[2], pn: .startControl)
         result.append(p)

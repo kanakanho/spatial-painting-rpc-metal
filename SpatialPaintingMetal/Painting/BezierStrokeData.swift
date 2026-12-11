@@ -8,25 +8,79 @@
 import Foundation
 import simd
 
-/// 通信・ファイル保存用のベジェの制御点
+/// ベジェの制御点（端点 + 前後のハンドル）
 ///
-/// - Note: `BezierStroke.BezierPoint` は RealityKit の Entity を持つため MainActor でしか扱えない。
-///   RPC のエンコード・デコードをメインスレッド外で行えるように、値だけを持つこの型で送受信する。
-///   JSON のキーは `BezierStroke.BezierPoint` の旧 Codable 実装と同じ。
-struct BezierPointData: Codable, Sendable {
+/// 描画・編集・通信・ファイル保存のすべてでこの値を使う。
+/// JSON のキーは spatial-painting-rpc の保存形式と同じなので、元のアプリで保存したファイルも読める。
+struct BezierControlPoint: Codable, Sendable {
     let uuid: UUID
     let strokeId: UUID
     var end: SIMD3<Float>?
     var startControl: SIMD3<Float>?
     var endControl: SIMD3<Float>?
 
+    init(strokeId: UUID, pointId: UUID = UUID()) {
+        self.strokeId = strokeId
+        self.uuid = pointId
+    }
+
+    func position(of type: ControlPointType) -> SIMD3<Float>? {
+        switch type {
+        case .end: return end
+        case .startControl: return startControl
+        case .endControl: return endControl
+        }
+    }
+
+    /// 点を設定する（ハンドルは端点を中心に点対称に動く）
+    mutating func add(point: SIMD3<Float>, pn: ControlPointType) {
+        guard let end = end else {
+            if pn == .end { self.end = point }
+            return
+        }
+        switch pn {
+        case .endControl:
+            endControl = point
+            startControl = end + (end - point)
+        case .startControl:
+            startControl = point
+            endControl = end + (end - point)
+        case .end:
+            let diff = end - point
+            self.end = point
+            if let s = startControl, let e = endControl {
+                startControl = s - diff
+                endControl = e - diff
+            }
+        }
+    }
+
     /// 全ての点にアフィン変換を適用する
-    func applying(_ affine: simd_float4x4) -> BezierPointData {
-        var data = self
-        data.end = end.map { matmul4x4x3x1(affine, $0) }
-        data.startControl = startControl.map { matmul4x4x3x1(affine, $0) }
-        data.endControl = endControl.map { matmul4x4x3x1(affine, $0) }
-        return data
+    func applying(_ affine: simd_float4x4) -> BezierControlPoint {
+        var point = self
+        point.end = end.map { matmul4x4x3x1(affine, $0) }
+        point.startControl = startControl.map { matmul4x4x3x1(affine, $0) }
+        point.endControl = endControl.map { matmul4x4x3x1(affine, $0) }
+        return point
+    }
+}
+
+extension [BezierControlPoint] {
+    /// 隣り合う 2 点から 3 次ベジェの 4 点を作る
+    var beziers: [[SIMD3<Float>]] {
+        guard count >= 2 else { return [] }
+        var result: [[SIMD3<Float>]] = []
+        for i in 0..<(count - 1) {
+            let list = [self[i].end, self[i].endControl, self[i + 1].startControl, self[i + 1].end].compactMap { $0 }
+            if list.count == 4 { result.append(list) }
+        }
+        return result
+    }
+
+    /// `pointId` の制御点の点を設定する
+    mutating func add(pointId: UUID, point: SIMD3<Float>, pn: ControlPointType) {
+        guard let i = firstIndex(where: { $0.uuid == pointId }) else { return }
+        self[i].add(point: point, pn: pn)
     }
 }
 
@@ -46,9 +100,9 @@ struct BezierStrokeData: Codable, Sendable {
     var points: [SIMD3<Float>]
     var color: ColorComponents
     var maxRadius: Float
-    var bezierPoints: [BezierPointData]
+    var bezierPoints: [BezierControlPoint]
 
-    init(uuid: UUID, points: [SIMD3<Float>], color: ColorComponents, maxRadius: Float, bezierPoints: [BezierPointData]) {
+    init(uuid: UUID, points: [SIMD3<Float>], color: ColorComponents, maxRadius: Float, bezierPoints: [BezierControlPoint]) {
         self.uuid = uuid
         self.points = points
         self.color = color
@@ -89,7 +143,7 @@ struct BezierStrokeData: Codable, Sendable {
         }
 
         self.maxRadius = try container.decodeIfPresent(Float.self, forKey: .maxRadius) ?? 1E-2
-        self.bezierPoints = try container.decodeIfPresent([BezierPointData].self, forKey: .bezierPoints) ?? []
+        self.bezierPoints = try container.decodeIfPresent([BezierControlPoint].self, forKey: .bezierPoints) ?? []
         self.uuid = try container.decodeIfPresent(UUID.self, forKey: .uuid) ?? UUID()
     }
 

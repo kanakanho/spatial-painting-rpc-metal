@@ -78,11 +78,11 @@ final class Painting {
 
     struct AddBezierStrokePointsParam: Codable, Sendable {
         let userId: UUID
-        let bezierPoints: [BezierPointData]
+        let bezierPoints: [BezierControlPoint]
     }
 
     func addBezierStrokePoints(param: AddBezierStrokePointsParam) -> RPCResult {
-        paintingCanvas.addBezierStrokePoints(userId: param.userId, bezierPoints: param.bezierPoints.map { BezierControlPoint(data: $0) })
+        paintingCanvas.addBezierStrokePoints(userId: param.userId, bezierPoints: param.bezierPoints)
         return .success(())
     }
 
