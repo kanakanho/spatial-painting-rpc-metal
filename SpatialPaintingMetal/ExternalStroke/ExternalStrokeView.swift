@@ -24,115 +24,129 @@ struct ExternalStrokeView: View {
     var body: some View {
         VStack {
             if isDeleteMode {
-                VStack(spacing: 0) {
-                    // サムネイルグリッド
-                    ThumbnailDeleteGridView(
-                        imageURLs: $imageURLs,
-                        selectedURL: $selectedURL
-                    )
-                    // 選択中のファイルを下部に表示
-                    if let url: URL = selectedURL {
-                        let comps: [String] = url.pathComponents
-                        Text("Selected: \(comps[comps.count - 2])")
-                            .padding()
-                            .frame(maxWidth: .infinity)
-                            .background(.ultraThinMaterial)
-                    }
-                }
-                //.onAppear(perform: loadThumbnails)
-                .ignoresSafeArea(edges: .bottom)
-
-                // ファイル読み込み
-                Button("Delete File") {
-                    // 選択されたファイルを削除
-                    if let selectedImageURL: URL = selectedURL {
-                        appModel.externalStrokeFileWrapper.deleteStroke(in: selectedImageURL)
-                    }
-                    fileList = appModel.externalStrokeFileWrapper.listDirs().map { $0.lastPathComponent }.sorted(by: >)
-                    imageURLs = loadThumbnails()
-                    selectedURL = nil
-                }
-                .padding(.bottom, 20)
+                deleteModeContent
             } else {
-                // 保存
-                Button("Save Stroke") {
-                    appModel.externalStrokeFileWrapper.writeStroke(strokes: appModel.paintingCanvas.strokes, displayScale: displayScale, planeNormalVector: .one, planePoint: .one)
-                    fileList = appModel.externalStrokeFileWrapper.listDirs().map { $0.lastPathComponent }.sorted(by: >)
-                    imageURLs = loadThumbnails()
-                    if fileList.count == 1 {
-                        selectedFile = fileList[0]
-                    }
-                }
-                .padding(.top, 20)
-
-                VStack(spacing: 0) {
-                    // サムネイルグリッド
-                    ThumbnailGridView(
-                        imageURLs: $imageURLs,
-                        selectedURL: $selectedURL
-                    )
-                    // 選択中のファイルを下部に表示
-                    if let url: URL = selectedURL {
-                        let comps: [String] = url.pathComponents
-                        Text("Selected: \(comps[comps.count - 2])")
-                            .padding()
-                            .frame(maxWidth: .infinity)
-                            .background(.ultraThinMaterial)
-                    }
-                }
-                .ignoresSafeArea(edges: .bottom)
-
-                // ファイル読み込み
-                Toggle("Load Stroke Mode", isOn: $isLoading)
-                    .toggleStyle(.button)
-                    .padding(.bottom, 20)
-                    .onChange(of: isLoading) {
-                        if isLoading {
-                            if let comps: [String] = selectedURL?.pathComponents {
-                                selectedFile = comps[comps.count - 2]
-                            }
-                            if !selectedFile.isEmpty {
-                                let strokes: [BezierStroke] = appModel.externalStrokeFileWrapper.readStrokes(in: selectedFile)
-                                appModel.paintingCanvas.addTmpStrokes(strokes)
-                            }
-                        } else {
-                            appModel.paintingCanvas.clearTmpStrokes()
-                        }
-                    }
-
-                // ロードしたデータの確定
-                Button("Confirm Loaded Stroke") {
-                    appModel.paintingCanvas.confirmTmpStrokes()
-                    let tmpStrokes = appModel.paintingCanvas.tmpStrokes
-                    appModel.rpcModel.sendTransformed(affineMatrixs: appModel.coordinateTransforms.affineMatrixs) { affine in
-                        .addBezierStrokes(.init(strokes: tmpStrokes.map { $0.transferData(affine: affine) }))
-                    }
-                    appModel.paintingCanvas.clearTmpStrokes()
-                    // isLoading を false にしてロードモードを終了
-                    isLoading = false
-                }
-                .padding(.bottom, 20)
-                //                .disabled(!appModel.paintingCanvas.tmpStrokes.isEmpty)
-
+                normalModeContent
             }
             Toggle("Delete Mode", isOn: $isDeleteMode)
                 .toggleStyle(.button)
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .onAppear { appeared() }
+        .onDisappear { disappeared() }
+    }
 
+    private func appeared() {
+        refreshFileList()
+        appModel.externalStrokeFileWrapper.planeNormalVector = appModel.interaction.planeNormalVector
+        appModel.externalStrokeFileWrapper.planePoint = appModel.interaction.planePoint
+        appModel.externalStrokeFileWrapper.isFileManagerActive = true
+    }
+
+    private func disappeared() {
+        isLoading = false
+        appModel.paintingCanvas.clearTmpStrokes()
+        appModel.externalStrokeFileWrapper.isFileManagerActive = false
+    }
+
+    // body は 1 つにまとめると型チェックが長くなる（200ms を超えて警告が出る）ので、モードごとに分ける
+
+    /// 削除モード: サムネイルを選んで削除する
+    @ViewBuilder private var deleteModeContent: some View {
+        VStack(spacing: 0) {
+            // サムネイルグリッド
+            ThumbnailDeleteGridView(imageURLs: $imageURLs, selectedURL: $selectedURL)
+            selectedFileLabel
         }
-        .onAppear {
-            fileList = appModel.externalStrokeFileWrapper.listDirs().map { $0.lastPathComponent }.sorted(by: >)
-            imageURLs = loadThumbnails()
-            appModel.externalStrokeFileWrapper.planeNormalVector = appModel.interaction.planeNormalVector
-            appModel.externalStrokeFileWrapper.planePoint = appModel.interaction.planePoint
-            appModel.externalStrokeFileWrapper.isFileManagerActive = true
+        .ignoresSafeArea(edges: .bottom)
+
+        Button("Delete File") {
+            // 選択されたファイルを削除
+            if let selectedImageURL: URL = selectedURL {
+                appModel.externalStrokeFileWrapper.deleteStroke(in: selectedImageURL)
+            }
+            refreshFileList()
+            selectedURL = nil
         }
-        .onDisappear {
-            isLoading = false
+        .padding(.bottom, 20)
+    }
+
+    /// 通常モード: 保存・読み込み・確定
+    @ViewBuilder private var normalModeContent: some View {
+        // 保存
+        Button("Save Stroke") {
+            appModel.externalStrokeFileWrapper.writeStroke(
+                strokes: appModel.paintingCanvas.strokes, displayScale: displayScale, planeNormalVector: .one, planePoint: .one)
+            refreshFileList()
+            if fileList.count == 1 {
+                selectedFile = fileList[0]
+            }
+        }
+        .padding(.top, 20)
+
+        VStack(spacing: 0) {
+            // サムネイルグリッド
+            ThumbnailGridView(imageURLs: $imageURLs, selectedURL: $selectedURL)
+            selectedFileLabel
+        }
+        .ignoresSafeArea(edges: .bottom)
+
+        // ファイル読み込み
+        Toggle("Load Stroke Mode", isOn: $isLoading)
+            .toggleStyle(.button)
+            .padding(.bottom, 20)
+            .onChange(of: isLoading) { loadingChanged() }
+
+        // ロードしたデータの確定
+        Button("Confirm Loaded Stroke") { confirmLoadedStrokes() }
+            .padding(.bottom, 20)
+    }
+
+    /// 選択中のファイル名（下部に表示）
+    @ViewBuilder private var selectedFileLabel: some View {
+        if let name = selectedURL.map(Self.fileName(of:)) {
+            Text("Selected: \(name)")
+                .padding()
+                .frame(maxWidth: .infinity)
+                .background(.ultraThinMaterial)
+        }
+    }
+
+    /// thumbnail.png の URL から、保存先フォルダの名前を取り出す
+    private static func fileName(of url: URL) -> String {
+        let comps: [String] = url.pathComponents
+        return comps[comps.count - 2]
+    }
+
+    private func refreshFileList() {
+        fileList = appModel.externalStrokeFileWrapper.listDirs().map { $0.lastPathComponent }.sorted(by: >)
+        imageURLs = loadThumbnails()
+    }
+
+    private func loadingChanged() {
+        guard isLoading else {
             appModel.paintingCanvas.clearTmpStrokes()
-            appModel.externalStrokeFileWrapper.isFileManagerActive = false
+            return
         }
+        if let url = selectedURL {
+            selectedFile = Self.fileName(of: url)
+        }
+        if !selectedFile.isEmpty {
+            let strokes: [BezierStroke] = appModel.externalStrokeFileWrapper.readStrokes(in: selectedFile)
+            appModel.paintingCanvas.addTmpStrokes(strokes)
+        }
+    }
+
+    private func confirmLoadedStrokes() {
+        appModel.paintingCanvas.confirmTmpStrokes()
+        let tmpStrokes = appModel.paintingCanvas.tmpStrokes
+        appModel.rpcModel.sendTransformed(affineMatrixs: appModel.coordinateTransforms.affineMatrixs) { affine in
+            .addBezierStrokes(.init(strokes: tmpStrokes.map { $0.transferData(affine: affine) }))
+        }
+        appModel.paintingCanvas.clearTmpStrokes()
+        // isLoading を false にしてロードモードを終了
+        isLoading = false
     }
 
     /// Documents/StrokeCanvas 以下をスキャンして thumbnail.png を集める
