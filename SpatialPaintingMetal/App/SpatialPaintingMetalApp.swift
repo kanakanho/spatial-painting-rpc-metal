@@ -33,7 +33,6 @@ struct SpatialPaintingMetalApp: App {
         .upperLimbVisibility(.visible)
     }
 
-    @MainActor
     private func startRendering(_ layerRenderer: LayerRenderer) {
         let appModel = appModel
         let interaction = appModel.interaction!

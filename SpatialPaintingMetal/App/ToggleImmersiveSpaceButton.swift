@@ -13,7 +13,7 @@ struct ToggleImmersiveSpaceButton: View {
 
     var body: some View {
         Button {
-            Task { @MainActor in
+            Task {
                 switch appModel.immersiveSpaceState {
                 case .open:
                     appModel.immersiveSpaceState = .inTransition

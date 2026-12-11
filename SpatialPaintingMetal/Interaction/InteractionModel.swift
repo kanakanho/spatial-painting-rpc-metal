@@ -899,7 +899,7 @@ final class InteractionModel {
 
     private func captureFingerTipForAlignment() {
         fingerSignal(true)
-        Task { @MainActor in
+        Task {
             // 指を合わせる猶予の後、静止している間のサンプルを平均して位置を決める（ImmersiveRPCKit と同じ手順）
             try? await Task.sleep(for: Self.positioningDelay)
             let position = await captureStableFingerTipPosition()

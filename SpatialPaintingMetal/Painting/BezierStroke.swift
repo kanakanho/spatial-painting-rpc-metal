@@ -17,7 +17,6 @@ enum ControlPointType: CaseIterable, Codable, Sendable {
     case endControl
 }
 
-@MainActor
 final class BezierStroke {
     let uuid: UUID
 
@@ -62,7 +61,7 @@ final class BezierStroke {
     private var cachedBounds: AxisAlignedBounds?
 
     /// 曲線を点にするときの、ベジェ 1 区間あたりの点の数（Shaders.metal の bezierResolution と同じ）
-    nonisolated static let curveResolution = 16
+    static let curveResolution = 16
 
     private func rebuildPointsIfNeeded() {
         guard pointsNeedRebuild else { return }
@@ -154,7 +153,6 @@ final class BezierStroke {
 }
 
 /// 点列にベジェをフィットさせて制御点にする（1 区間でもベジェにする。当てはめられなければ空）
-@MainActor
 func points2Beziers(strokeId: UUID, points: [SIMD3<Float>], maxError: Float = 0.0001) -> [BezierControlPoint] {
     let fitted = BezierFitter.fitCurve(points: points, maxError: maxError)
     guard let end = fitted.first?[0], let endControl = fitted.first?[1] else { return [] }
@@ -192,7 +190,6 @@ extension BezierStrokeData.ColorComponents {
     }
 }
 
-@MainActor
 extension Array where Element == BezierStroke {
     func removingShortStrokes(minPoints: Int = 3) -> [BezierStroke] {
         filter { $0.points.count >= minPoints }
