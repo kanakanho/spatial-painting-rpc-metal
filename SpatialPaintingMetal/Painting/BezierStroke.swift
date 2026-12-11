@@ -29,11 +29,6 @@ final class BezierStroke {
         activeColor = color
     }
 
-    /// ベジェ編集中は線の内側を見せる（元アプリの faceCulling = .front 相当）
-    var isFaceCullingEnabled: Bool = false {
-        didSet { version &+= 1 }
-    }
-
     /// ストロークを構成する点（ローカル座標）。
     /// ベジェがあるストロークは描画では使わず（曲線は GPU で復元する）、保存・送信・消しゴムの当たり判定で
     /// 読まれたときに、ベジェから作り直す
@@ -119,8 +114,6 @@ final class BezierStroke {
         self.init(uuid: data.uuid, points: data.points, color: data.color.uiColor, maxRadius: data.maxRadius)
         self.bezierPoints = data.bezierPoints.map { BezierControlPoint(data: $0) }
     }
-
-    func markDirty() { version &+= 1 }
 
     func updateMaxRadiusAndRemesh(scaleFactor: Float) {
         let scaled = originalMaxRadius * scaleFactor

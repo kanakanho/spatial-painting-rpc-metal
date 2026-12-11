@@ -39,7 +39,6 @@ final class InteractionModel {
     var clearTime: Int = 0
     var isEraserMode: Bool = false
     var isSelectorMode: Bool = false
-    var isStylusButtonPressed: Bool = false
     var isHandGripped: Bool = false
 
     var latestRightIndexFingerCoordinates: simd_float4x4 = .identity4x4
@@ -51,7 +50,6 @@ final class InteractionModel {
     var planeNormalVector: SIMD3<Float> = .zero
     var unitVector: SIMD3<Float> = .zero
     var planePoint: SIMD3<Float> = .zero
-    private var isHandOpen: Bool = false
     let senseThreshold: Float = 0.3
     let distanceThreshold: Float = 0.8
 
@@ -94,7 +92,6 @@ final class InteractionModel {
     private var initIndexPose: SIMD3<Float>?
 
     @ObservationIgnored private var loopTask: Task<Void, Never>?
-    @ObservationIgnored private var handTask: Task<Void, Never>?
 
     var canvas: PaintingCanvas { app.paintingCanvas }
     var palette: ColorPalette { app.palette }
@@ -304,7 +301,6 @@ final class InteractionModel {
         isHandGripped = [distance(middlePos, thumbPos), distance(middlePos, littlePos), distance(thumbPos, littlePos)].allSatisfy { $0 < threshold }
 
         if !flag {
-            isHandOpen = false
             palette.disable()
             return
         }
@@ -314,7 +310,6 @@ final class InteractionModel {
         let little = simd_normalize(perpendicularVectorFromPointToSegment(a: wristPos, b: middlePos, c: littlePos))
         let normal = simd_cross(axis, little)
         let center = (wristPos + middlePos) / 2
-        isHandOpen = true
         normalVector = normal
         planeNormalVector = axis
         unitVector = little
@@ -366,12 +361,9 @@ final class InteractionModel {
     }
 
     private func stylusPrimaryButtonPressed() {
-        isStylusButtonPressed = true
         if isEraserMode {
             recallColor(.stylus)
             isEraserMode = false
-        } else {
-            isStylusButtonPressed = false
         }
     }
 

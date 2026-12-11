@@ -77,13 +77,8 @@ final class PaintingCanvas {
 
     var isControlMode: Bool = false
 
-    /// 描画に変化があったことを Renderer に伝える番号
-    private(set) var revision: Int = 0
-    func touch() { revision &+= 1 }
-
     func reset() {
         strokes.removeAll()
-        touch()
     }
 
     func setActiveColor(userId: UUID, color: UIColor) {
@@ -151,7 +146,6 @@ final class PaintingCanvas {
             let stroke = BezierStroke(uuid: strokeId)
             stroke.setActiveColor(color: individual.activeColor)
             stroke.setMaxRadius(radius: individual.maxRadius)
-            stroke.isFaceCullingEnabled = isControlMode
             individual.currentStroke = stroke
             strokes.append(stroke)
         }
@@ -164,7 +158,6 @@ final class PaintingCanvas {
         individual.currentStroke?.appendPoint(position)
         individual.currentStroke?.updateMesh()
         individualStrokeDic[userId] = individual
-        touch()
     }
 
     func addBezierStrokePoints(userId: UUID, bezierPoints: [BezierControlPoint]) {
@@ -185,13 +178,11 @@ final class PaintingCanvas {
             strokes.removeAll { $0.uuid == stroke.uuid }
             individual.currentStroke = nil
             individualStrokeDic[userId] = individual
-            touch()
             return
         }
         stroke.updateMesh()
         individual.currentStroke = nil
         individualStrokeDic[userId] = individual
-        touch()
     }
 
     /// 描き終わったストローク（誰かが描いている途中のものは、消しゴムや選択の対象にしない）
@@ -203,7 +194,6 @@ final class PaintingCanvas {
 
     func removeStroke(strokeId: UUID) {
         strokes.removeAll { $0.uuid == strokeId }
-        touch()
     }
 
     // MARK: - ベジェ編集モード
@@ -211,11 +201,6 @@ final class PaintingCanvas {
     func setIsControlMode(_ isControlMode: Bool) {
         if self.isControlMode == isControlMode { return }
         self.isControlMode = isControlMode
-        // 曲線の形は変わらないので、見た目（線の内側を見せるか）だけ切り替える
-        for stroke in strokes {
-            stroke.isFaceCullingEnabled = isControlMode
-        }
-        touch()
     }
 
     func moveControlPoint(strokeId: UUID, controlPointId: UUID, controlType: ControlPointType, newPosition: SIMD3<Float>) {
@@ -223,11 +208,6 @@ final class PaintingCanvas {
             stroke.bezierPoints.add(pointId: controlPointId, point: newPosition, pn: controlType)
             stroke.updateMesh()
         }
-        touch()
-    }
-
-    func finishControlPoint(strokeId: UUID, controlPointId: UUID) {
-        touch()
     }
 
     func addBezierStrokes(_ strokes: [BezierStroke]) {
@@ -239,10 +219,8 @@ final class PaintingCanvas {
         newStroke.maxRadius = stroke.maxRadius
         newStroke.setActiveColor(color: stroke.activeColor)
         newStroke.bezierPoints = stroke.bezierPoints
-        newStroke.isFaceCullingEnabled = isControlMode
         newStroke.updateMesh()
         strokes.append(newStroke)
-        touch()
     }
 }
 
@@ -289,7 +267,6 @@ extension PaintingCanvas {
         for stroke in tmpStrokes {
             stroke.rootTransform = parent
         }
-        touch()
     }
 
     var boundingBoxOBB: OrientedBox {
@@ -307,13 +284,11 @@ extension PaintingCanvas {
             newStroke.setActiveColor(color: stroke.activeColor)
             newStroke.points = worldPoints
             newStroke.bezierPoints = points2Beziers(strokeId: uuid, points: worldPoints)
-            newStroke.isFaceCullingEnabled = isControlMode
             newStroke.updateMesh()
             strokes.append(newStroke)
             newStrokes.append(newStroke)
         }
         tmpStrokes = newStrokes
-        touch()
     }
 
     func clearTmpStrokes() {
@@ -321,15 +296,10 @@ extension PaintingCanvas {
         isBoundingBoxVisible = false
         boundingBoxRotation = simd_quatf(angle: 0, axis: [0, 1, 0])
         boundingBoxScale = .one
-        touch()
     }
 
     func addMovingStrokes(_ stroke: BezierStroke) {
         movingStrokes.append(stroke)
-    }
-
-    func clearMovingStrokes() {
-        movingStrokes.removeAll()
     }
 
     func confirmMovingStrokes() -> Bool {
@@ -345,7 +315,6 @@ extension PaintingCanvas {
             stroke.setActiveColor(color: color)
             stroke.updateMesh(false)
         }
-        touch()
     }
 
     func changeLineWidthOfMovingStrokes(_ lineWidth: Float) {
@@ -354,7 +323,6 @@ extension PaintingCanvas {
             stroke.maxRadius = lineWidth
             stroke.updateMesh(false)
         }
-        touch()
     }
 
     struct BoundingBoxCube {

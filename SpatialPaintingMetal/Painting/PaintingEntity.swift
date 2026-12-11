@@ -119,9 +119,10 @@ final class Painting {
         let controlPointId: UUID
     }
 
+    /// 制御点の移動の終わり。点は moveControlPoint で動かし終えているので、ここでは何もしない
+    /// （元の spatial-painting-rpc との通信の形を変えないために残している）
     func finishControlPoint(param: FinishControlPointParam) -> RPCResult {
-        paintingCanvas.finishControlPoint(strokeId: param.strokeId, controlPointId: param.controlPointId)
-        return .success(())
+        .success(())
     }
 }
 

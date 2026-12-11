@@ -143,10 +143,6 @@ final class ColorPalette {
         activeColor = color
     }
 
-    func colorNames() -> [String] { Array(colorDictionary.keys) }
-
-    func toolNames() -> [String] { toolBalls.map(\.id).filter { $0 != "eraser" } }
-
     /// いま当たり判定・描画の対象になっている色玉
     var activeColorIDs: [String] {
         colorBalls.filter { $0.isBasic || $0.id.hasPrefix("m") || visibleSubColorIDs.contains($0.id) }.map(\.id)

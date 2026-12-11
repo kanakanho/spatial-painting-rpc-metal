@@ -249,17 +249,6 @@ final class ExternalStrokeFileWrapper {
         }
     }
 
-    /// 画像を取得する
-    func readImage(in dateStr: String) -> UIImage? {
-        let imageFileURL = fileDir.appendingPathComponent("\(dateStr)/thumbnail.png")
-        if let imageData = try? Data(contentsOf: imageFileURL) {
-            return UIImage(data: imageData)
-        } else {
-            print("Error reading image file at \(imageFileURL.path)")
-            return nil
-        }
-    }
-
     private func formattedDate(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale.current
