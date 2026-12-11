@@ -265,25 +265,11 @@ final class Renderer: @unchecked Sendable {
         let translucentItems = snapshot.items.filter { $0.isTranslucent }
         let translucentStrokes = snapshot.strokes.filter { $0.isTranslucent }
 
-        // ストロークの表（ストロークの番号で引く）と、共有バッファ
+        // ストロークの表（ストロークの番号で引く）と、共有バッファ。
+        // 表は MainActor 側が変わったときだけ書き直しているので、ここではつなぐだけ
         let shared = snapshot.shared
         if let shared {
-            var table = [StrokeInfo](repeating: StrokeInfo(), count: max(shared.slotCount, 1))
-            for s in snapshot.strokes {
-                var info = StrokeInfo()
-                info.model = s.transform
-                info.color = s.color
-                info.points = SIMD4(UInt32(s.pointRange.lowerBound), UInt32(s.pointRange.count), s.isTranslucent ? 0 : 1, 0)
-                info.segments = SIMD4(UInt32(s.segmentRange.lowerBound), UInt32(s.segmentRange.count), s.maxRadius.bitPattern, 0)
-                for (k, r) in s.controlRanges.enumerated() where k < 4 {
-                    info.controlStart[k] = UInt32(r.lowerBound)
-                    info.controlCount[k] = UInt32(r.count)
-                }
-                table[s.slot] = info
-            }
-            if let (buffer, offset) = upload(table) {
-                encoder.setVertexBuffer(buffer, offset: offset, index: 5)
-            }
+            encoder.setVertexBuffer(shared.strokeInfo, offset: 0, index: 5)
             encoder.setVertexBytes(shared.controlPalette, length: MemoryLayout<SIMD4<Float>>.stride * max(shared.controlPalette.count, 1), index: 7)
         }
         func setPass(mode: UInt32, category: UInt32 = 0) {

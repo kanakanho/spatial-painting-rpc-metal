@@ -193,6 +193,66 @@ final class StrokeGPUStore {
     private var freeSlots: [Int] = []
     private(set) var slotCount = 0
 
+    /// ストロークの表（slot で引く）。CPU 側の写しを持ち、中身が変わった tick だけ GPU 用のバッファに書く。
+    /// 描画中のフレームが読んでいるバッファは書き換えず、毎回別のバッファに書いて差し替える
+    /// （手放したバッファは、描画中のフレームが使い終わるまで待ってから使い回す）。
+    private var infoTable: [StrokeInfo] = []
+    private var infoDirty = true
+    private(set) var infoBuffer: MTLBuffer
+    private var infoPool: [(buffer: MTLBuffer, tick: Int)] = []
+    private var tick = 0
+
+    /// 手放した表のバッファを使い回すまでの tick 数（GPUArena と同じ）
+    private static let infoReuseDelayTicks = 30
+
+    init() {
+        infoBuffer = Self.makeInfoBuffer(rows: 1024)
+    }
+
+    private static func makeInfoBuffer(rows: Int) -> MTLBuffer {
+        let b = GPU.device.makeBuffer(length: max(rows, 1) * MemoryLayout<StrokeInfo>.stride, options: .storageModeShared)!
+        b.label = "StrokeInfo"
+        return b
+    }
+
+    /// slot の行を書く（前と同じなら何もしない）
+    func setInfo(_ info: StrokeInfo, slot: Int) {
+        if slot >= infoTable.count {
+            infoTable.append(contentsOf: repeatElement(StrokeInfo(), count: slot + 1 - infoTable.count))
+            infoDirty = true
+        }
+        var old = infoTable[slot]
+        var new = info
+        let same = withUnsafeBytes(of: &old) { a in withUnsafeBytes(of: &new) { b in memcmp(a.baseAddress!, b.baseAddress!, a.count) == 0 } }
+        if !same {
+            infoTable[slot] = info
+            infoDirty = true
+        }
+    }
+
+    /// 表が変わっていれば、新しいバッファに書いて差し替える（tick の最後に呼ぶ）
+    private func commitInfo() {
+        guard infoDirty else { return }
+        infoDirty = false
+        let rows = max(infoTable.count, 1)
+        let length = rows * MemoryLayout<StrokeInfo>.stride
+        infoPool.append((infoBuffer, tick))
+        let next: MTLBuffer
+        if let i = infoPool.firstIndex(where: { tick - $0.tick >= Self.infoReuseDelayTicks && $0.buffer.length >= length }) {
+            next = infoPool.remove(at: i).buffer
+        } else {
+            // 足りなければ作る（大きさは 2 倍ずつ。小さくて使えなくなった古いバッファは捨てる）
+            var capacity = max(infoBuffer.length / MemoryLayout<StrokeInfo>.stride, 1024)
+            while capacity < rows { capacity *= 2 }
+            next = Self.makeInfoBuffer(rows: capacity)
+            infoPool.removeAll { $0.buffer.length < length && tick - $0.tick >= Self.infoReuseDelayTicks }
+        }
+        infoTable.withUnsafeBytes { raw in
+            next.contents().copyMemory(from: raw.baseAddress!, byteCount: raw.count)
+        }
+        infoBuffer = next
+    }
+
     /// 形が変わっていれば書き直して、そのストロークの領域を返す
     func entry(for stroke: BezierStroke, makeGeometry: (_ slot: Int) -> StrokeGeometry) -> StrokeGPUEntry? {
         var entry = stroke.gpuEntry
@@ -220,7 +280,9 @@ final class StrokeGPUStore {
             }
             entry.version = stroke.version
         }
-        return entry.pointRange.count >= 2 || !entry.segmentRange.isEmpty ? entry : nil
+        if entry.pointRange.count >= 2 || !entry.segmentRange.isEmpty { return entry }
+        setInfo(StrokeInfo(), slot: entry.slot)  // まだ描けない（点が 1 つだけなど）ので、表では描かない行にする
+        return nil
     }
 
     /// tick の最初（スナップショットを作る前）に呼ぶ。穴が多いバッファを詰め直す
@@ -263,6 +325,7 @@ final class StrokeGPUStore {
                 segments.release(entry.segmentRange)
                 releaseControls(entry)
                 entry.released = true
+                setInfo(StrokeInfo(), slot: entry.slot)  // 消えたストロークの行は描かない行にする
                 freeSlots.append(entry.slot)
                 entries.removeValue(forKey: id)
             }
@@ -270,6 +333,12 @@ final class StrokeGPUStore {
         points.advance()
         segments.advance()
         controls.forEach { $0.advance() }
+        if infoTable.count < slotCount {
+            infoTable.append(contentsOf: repeatElement(StrokeInfo(), count: slotCount - infoTable.count))
+            infoDirty = true
+        }
+        tick &+= 1
+        commitInfo()
     }
 
     private func releaseControls(_ entry: StrokeGPUEntry) {

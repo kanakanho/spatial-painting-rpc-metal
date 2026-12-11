@@ -1084,9 +1084,11 @@ final class InteractionModel {
             }
             // ベジェ編集中もストロークは不透明のまま（制御点は手前に重ねて描くので隠れない）
             let color = stroke.activeColor.linearRGBA
-            snapshot.strokes.append(StrokeDrawItem(slot: entry.slot, pointRange: entry.pointRange, segmentRange: entry.segmentRange,
-                                                   maxRadius: stroke.maxRadius, center: entry.center,
-                                                   transform: stroke.rootTransform, color: color, controlRanges: entry.controlRanges))
+            let item = StrokeDrawItem(slot: entry.slot, pointRange: entry.pointRange, segmentRange: entry.segmentRange,
+                                      maxRadius: stroke.maxRadius, center: entry.center,
+                                      transform: stroke.rootTransform, color: color, controlRanges: entry.controlRanges)
+            snapshot.strokes.append(item)
+            gpuStore.setInfo(item.info, slot: entry.slot)
         }
         gpuStore.endTick()
         snapshot.drawControls = canvas.isControlMode
@@ -1097,6 +1099,7 @@ final class InteractionModel {
             segmentCount: gpuStore.segments.highWater,
             controls: gpuStore.controls.map(\.buffer),
             controlCounts: gpuStore.controls.map(\.highWater),
+            strokeInfo: gpuStore.infoBuffer,
             slotCount: gpuStore.slotCount,
             controlPalette: Self.controlPalette
         )

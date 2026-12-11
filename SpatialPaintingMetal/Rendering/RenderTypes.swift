@@ -36,7 +36,7 @@ struct BezierSegment {
     var p3: SIMD4<Float>
 }
 
-/// ストローク 1 本分の情報（Shaders.metal の StrokeInfo と同じレイアウト、毎フレーム書き込む）
+/// ストローク 1 本分の情報（Shaders.metal の StrokeInfo と同じレイアウト。中身が変わったときだけ書き込む）
 struct StrokeInfo {
     var model: simd_float4x4 = matrix_identity_float4x4
     var color: SIMD4<Float> = .zero
@@ -154,6 +154,20 @@ struct StrokeDrawItem {
     var controlRanges: [Range<Int>]
 
     var isTranslucent: Bool { color.w < 0.999 }
+
+    /// ストロークの表の行（シェーダーが slot で引く）
+    var info: StrokeInfo {
+        var info = StrokeInfo()
+        info.model = transform
+        info.color = color
+        info.points = SIMD4(UInt32(pointRange.lowerBound), UInt32(pointRange.count), isTranslucent ? 0 : 1, 0)
+        info.segments = SIMD4(UInt32(segmentRange.lowerBound), UInt32(segmentRange.count), maxRadius.bitPattern, 0)
+        for (k, r) in controlRanges.enumerated() where k < 4 {
+            info.controlStart[k] = UInt32(r.lowerBound)
+            info.controlCount[k] = UInt32(r.count)
+        }
+        return info
+    }
 }
 
 /// 共有の GPU バッファ（StrokeGPUStore）の、このスナップショット時点の状態
@@ -165,6 +179,8 @@ struct SharedBuffers {
     /// ControlCategory の順
     var controls: [MTLBuffer]
     var controlCounts: [Int]
+    /// ストロークの表（StrokeInfo を slot の順に並べたもの。変わったときだけ別のバッファに書き直される）
+    var strokeInfo: MTLBuffer
     var slotCount: Int
     /// 制御点の色（ControlInstance の色番号で引く）
     var controlPalette: [SIMD4<Float>]
