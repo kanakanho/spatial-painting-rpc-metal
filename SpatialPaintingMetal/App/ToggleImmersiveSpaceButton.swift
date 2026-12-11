@@ -1,0 +1,44 @@
+//
+//  ToggleImmersiveSpaceButton.swift
+//  SpatialPaintingMetal
+//
+
+import SwiftUI
+
+struct ToggleImmersiveSpaceButton: View {
+    @Environment(AppModel.self) private var appModel
+
+    @Environment(\.dismissImmersiveSpace) private var dismissImmersiveSpace
+    @Environment(\.openImmersiveSpace) private var openImmersiveSpace
+
+    var body: some View {
+        Button {
+            Task { @MainActor in
+                switch appModel.immersiveSpaceState {
+                case .open:
+                    appModel.immersiveSpaceState = .inTransition
+                    await dismissImmersiveSpace()
+                    // .closed は描画ループの終了（invalidated）で設定する
+                case .closed:
+                    appModel.immersiveSpaceState = .inTransition
+                    switch await openImmersiveSpace(id: appModel.immersiveSpaceID) {
+                    case .opened:
+                        // .open は描画ループの開始で設定する
+                        break
+                    case .userCancelled, .error:
+                        fallthrough
+                    @unknown default:
+                        appModel.immersiveSpaceState = .closed
+                    }
+                case .inTransition:
+                    break
+                }
+            }
+        } label: {
+            Text(appModel.immersiveSpaceState == .open ? "Hide Immersive Space" : "Show Immersive Space")
+        }
+        .disabled(appModel.immersiveSpaceState == .inTransition)
+        .animation(.none, value: 0)
+        .fontWeight(.semibold)
+    }
+}

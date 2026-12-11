@@ -1,0 +1,15 @@
+{
+  "originHash" : "a2b068c7c8cb5ca3e3f4d5c0cca9996f90d6e31b5a95fce46924986137fb5551",
+  "pins" : [
+    {
+      "identity" : "immersiverpckit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/kanakanho/ImmersiveRPCKit",
+      "state" : {
+        "branch" : "main",
+        "revision" : "34cb9fe0cee9304507c10fb889f2b3b8ca74d7d9"
+      }
+    }
+  ],
+  "version" : 3
+}
