@@ -69,7 +69,6 @@ final class ColorPalette {
 
     var selectedBasicColorName = ""
     var selectedColorName = "m1"
-    var selectedToolName = ""
 
     let hueDegreesMap: [Character: Int] = ["r": 0, "o": 30, "y": 60, "g": 120, "c": 180, "b": 240, "v": 270, "p": 320]
     let brightnessMap: [Int: Int] = [1: 100, 2: 90, 3: 75, 4: 60, 5: 45, 6: 30]

@@ -46,7 +46,7 @@ final class AppModel {
     @ObservationIgnored var dismissWindowAction: ((String) -> Void)?
 
     init() {
-        painting = Painting(paintingCanvas: paintingCanvas, palette: palette)
+        painting = Painting(paintingCanvas: paintingCanvas)
         rpcModel = RPCModel(
             sendExchangeDataWrapper: sendExchangeDataWrapper,
             receiveExchangeDataWrapper: receiveExchangeDataWrapper,

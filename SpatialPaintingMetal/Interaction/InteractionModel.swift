@@ -370,7 +370,6 @@ final class InteractionModel {
     private func stylusSecondaryButtonPressed() {
         fingerAppearances[.stylus] = .metal(UIColor.silver.withAlphaComponent(0.2))
         isEraserMode = true
-        palette.selectedToolName = "eraser"
         _ = recordTime(isBegan: true)
     }
 
@@ -657,7 +656,7 @@ final class InteractionModel {
             authoringMode = .draw
             canvas.setIsControlMode(false)
             resetColor()
-            canvas.setActiveColor(userId: myId, color: .white)
+            shareMyStrokeStyle(color: .white)
             palette.setActiveColor(color: .white)
             fingerAppearances[finger] = .plain(.silver)
             if canvas.confirmMovingStrokes() { sendTmpStrokes() }
@@ -696,8 +695,8 @@ final class InteractionModel {
     private func handleEnded(_ id: ColliderID, finger: FingerKind) {
         switch id {
         case .color(let name):
-            rpc.run(syncAll: PaintingEntity.request(.setStrokeColor(.init(userId: myId, strokeColorName: name))))
             if let color = palette.colorDictionary[name] {
+                shareMyStrokeStyle(color: color)
                 fingerAppearances[finger] = .plain(color)
             }
         case .eraser:
@@ -729,13 +728,15 @@ final class InteractionModel {
         if authoringMode == .edit {
             canvas.changeColorOfMovingStrokes(palette.colorDictionary[name] ?? .black)
         } else if authoringMode == .draw {
-            canvas.setMaxRadius(userId: myId, radius: 0.01)
+            shareMyStrokeStyle(maxRadius: 0.01)
             isEraserMode = false
         }
     }
 
     private func didTouchTool(_ name: String, finger: FingerKind) {
-        rpc.run(syncAll: PaintingEntity.request(.changeFingerLineWidth(.init(userId: myId, toolName: name))))
+        if let lineWidth = palette.toolBalls.get(withID: name)?.lineWidth {
+            shareMyStrokeStyle(maxRadius: Float(lineWidth))
+        }
         if let toolBall = palette.toolBalls.get(withID: name), let activeColor = canvas.individualStrokeDic[myId]?.activeColor {
             fingerAppearances[finger] = .plain(activeColor, radius: Float(toolBall.lineWidth))
         }
@@ -750,8 +751,14 @@ final class InteractionModel {
         fingerAppearances[finger] = .metal(UIColor.silver.withAlphaComponent(0.2))
         resetColor()
         isEraserMode = true
-        palette.selectedToolName = "eraser"
         _ = recordTime(isBegan: true)
+    }
+
+    /// 自分がこれから描く線の色と太さを、自分を含む全員で揃える。省いた方は今の値のまま送る
+    private func shareMyStrokeStyle(color: UIColor? = nil, maxRadius: Float? = nil) {
+        let current = canvas.individualStrokeDic[myId] ?? IndividualStroke()
+        let param = Painting.SetUserStrokeStyleParam(userId: myId, color: color ?? current.activeColor, maxRadius: maxRadius ?? current.maxRadius)
+        rpc.run(syncAll: PaintingEntity.request(.setUserStrokeStyle(param)))
     }
 
     private func deleteStroke(_ strokeId: UUID) {

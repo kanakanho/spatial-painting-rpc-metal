@@ -16,22 +16,38 @@ import simd
 @MainActor
 final class Painting {
     let paintingCanvas: PaintingCanvas
-    let palette: ColorPalette
 
-    init(paintingCanvas: PaintingCanvas, palette: ColorPalette) {
+    init(paintingCanvas: PaintingCanvas) {
         self.paintingCanvas = paintingCanvas
-        self.palette = palette
     }
 
-    struct SetStrokeColorParam: Codable, Sendable {
+    /// あるユーザーがこれから描く線の色と太さ
+    struct SetUserStrokeStyleParam: Codable, Sendable {
         let userId: UUID
-        let strokeColorName: String
+        /// RGBA（0...1）。パレットにない色（描画モードに入ったときの白など）も送れるよう、色そのものを送る
+        let color: SIMD4<Float>
+        let maxRadius: Float
+
+        init(userId: UUID, color: UIColor, maxRadius: Float) {
+            var r: CGFloat = 0
+            var g: CGFloat = 0
+            var b: CGFloat = 0
+            var a: CGFloat = 0
+            color.getRed(&r, green: &g, blue: &b, alpha: &a)
+            self.userId = userId
+            self.color = SIMD4(Float(r), Float(g), Float(b), Float(a))
+            self.maxRadius = maxRadius
+        }
+
+        var uiColor: UIColor {
+            UIColor(red: CGFloat(color.x), green: CGFloat(color.y), blue: CGFloat(color.z), alpha: CGFloat(color.w))
+        }
     }
 
-    func setStrokeColor(param: SetStrokeColorParam) -> RPCResult {
-        if let color = palette.colorDictionary[param.strokeColorName] {
-            paintingCanvas.setActiveColor(userId: param.userId, color: color)
-        }
+    /// そのユーザーの線の色と太さを設定する（受け取った側のパレットの選択には触れない）
+    func setUserStrokeStyle(param: SetUserStrokeStyleParam) -> RPCResult {
+        paintingCanvas.setActiveColor(userId: param.userId, color: param.uiColor)
+        paintingCanvas.setMaxRadius(userId: param.userId, radius: param.maxRadius)
         return .success(())
     }
 
@@ -88,20 +104,6 @@ final class Painting {
         return .success(())
     }
 
-    struct ChangeFingerLineWidthParam: Codable, Sendable {
-        let userId: UUID
-        let toolName: String
-    }
-
-    func changeFingerLineWidth(param: ChangeFingerLineWidthParam) -> RPCResult {
-        if palette.selectedToolName == param.toolName { return .success(()) }
-        palette.selectedToolName = param.toolName
-        if let lineWidth = palette.toolBalls.get(withID: param.toolName)?.lineWidth {
-            paintingCanvas.setMaxRadius(userId: param.userId, radius: Float(lineWidth))
-        }
-        return .success(())
-    }
-
     struct MoveControlPointParam: Codable, Sendable {
         let strokeId: UUID
         let controlPointId: UUID
@@ -133,27 +135,25 @@ struct PaintingEntity: RPCEntity {
     enum BroadcastMethod: RPCBroadcastMethod {
         typealias Handler = Painting
 
-        case setStrokeColor(Painting.SetStrokeColorParam)
+        case setUserStrokeStyle(Painting.SetUserStrokeStyleParam)
         case removeAllStroke
         case removeStroke(Painting.RemoveStrokeParam)
         case finishStroke(Painting.FinishStrokeParam)
-        case changeFingerLineWidth(Painting.ChangeFingerLineWidthParam)
         case finishControlPoint(Painting.FinishControlPointParam)
 
         @MainActor
         func execute(on handler: Painting) -> RPCResult {
             switch self {
-            case .setStrokeColor(let p): return handler.setStrokeColor(param: p)
+            case .setUserStrokeStyle(let p): return handler.setUserStrokeStyle(param: p)
             case .removeAllStroke: return handler.removeAllStroke()
             case .removeStroke(let p): return handler.removeStroke(param: p)
             case .finishStroke(let p): return handler.finishStroke(param: p)
-            case .changeFingerLineWidth(let p): return handler.changeFingerLineWidth(param: p)
             case .finishControlPoint(let p): return handler.finishControlPoint(param: p)
             }
         }
 
         enum CodingKeys: CodingKey {
-            case setStrokeColor, removeAllStroke, removeStroke, finishStroke, changeFingerLineWidth, finishControlPoint
+            case setUserStrokeStyle, removeAllStroke, removeStroke, finishStroke, finishControlPoint
         }
 
         /// 描画のメソッドはどれも再送しない（遅れて届いた点や操作は、かえって線を乱すため）。
