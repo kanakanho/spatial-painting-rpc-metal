@@ -1081,8 +1081,8 @@ final class InteractionModel {
                     makeControlInstances(stroke, slot: entry.slot)
                 }
             }
-            var color = stroke.activeColor.linearRGBA
-            if stroke.isFaceCullingEnabled { color.w = 0.6 }  // ベジェ編集中も形が分かる濃さ
+            // ベジェ編集中もストロークは不透明のまま（制御点は手前に重ねて描くので隠れない）
+            let color = stroke.activeColor.linearRGBA
             snapshot.strokes.append(StrokeDrawItem(slot: entry.slot, pointRange: entry.pointRange, segmentRange: entry.segmentRange,
                                                    maxRadius: stroke.maxRadius, center: entry.center,
                                                    transform: stroke.rootTransform, color: color, controlRanges: entry.controlRanges))

@@ -165,6 +165,20 @@ static VertexOut ribbonVertex(float3 localCenter, float localRadius, float3 loca
     return out;
 }
 
+/// ベジェ編集の制御点は、ストロークや部屋の物に隠れないよう手前に重ねる。
+/// 深度（逆Z: 手前ほど 1）を [controlDepthMin, 1] に詰めて、どの物より手前にしつつ、
+/// 制御点どうしの前後関係は保つ
+constant float controlDepthMin = 0.9;
+
+static float overlayDepth(float ndcDepth) {
+    return controlDepthMin + (1.0 - controlDepthMin) * ndcDepth;
+}
+
+static float4 overlayClip(float4 clip) {
+    clip.z = overlayDepth(clip.z / clip.w) * clip.w;
+    return clip;
+}
+
 /// ストロークを視線に向いた帯として描く。
 /// 全ストロークの点は 1 つの大きなバッファに並んでいて、点 p と p+1 の間の四角形（三角形 2 枚 = 6 頂点）を描く。
 /// 点が持つストローク番号の表で、今のストロークの範囲に入っているかを確かめる
@@ -289,8 +303,10 @@ vertex VertexOut controlVertex(uint vid [[vertex_id]],
         normal = v.normal.xyz;
     }
     float4 params = float4((style >> 8) & 1, (style >> 9) & 1, 0, 0);
-    return meshVertexCommon(v, amp, view, float4x4(float4(1, 0, 0, 0), float4(0, 1, 0, 0), float4(0, 0, 1, 0), float4(world - v.position.xyz, 1)),
-                            normal, palette[style & 0xFF], params);
+    VertexOut out = meshVertexCommon(v, amp, view, float4x4(float4(1, 0, 0, 0), float4(0, 1, 0, 0), float4(0, 0, 1, 0), float4(world - v.position.xyz, 1)),
+                                     normal, palette[style & 0xFF], params);
+    out.position = overlayClip(out.position);
+    return out;
 }
 
 // MARK: - 部屋の光（環境プローブ → 球面調和関数）
@@ -474,7 +490,7 @@ vertex ImpostorOut controlSphereVertex(uint vid [[vertex_id]],
     float2 corner = float2((vid & 1) ? 1.0 : -1.0, (vid & 2) ? 1.0 : -1.0);
     float3 world = center + (right * corner.x + up * corner.y) * extent;
 
-    out.position = view.viewProjection[amp] * float4(world, 1.0);
+    out.position = overlayClip(view.viewProjection[amp] * float4(world, 1.0));
     out.worldPosition = world;
     out.center = center;
     out.radius = radius;
@@ -504,7 +520,7 @@ fragment ImpostorFragmentOut sphereImpostorFragment(ImpostorOut in [[stage_in]],
     float4 clip = view.viewProjection[in.eye] * float4(hit, 1.0);
 
     ImpostorFragmentOut out;
-    out.depth = clip.z / clip.w;
+    out.depth = overlayDepth(clip.z / clip.w);
     out.color = shade(n, hit, in.eye, in.color, in.params, view, environmentSH);
     return out;
 }
