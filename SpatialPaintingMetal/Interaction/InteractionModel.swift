@@ -1075,7 +1075,7 @@ final class InteractionModel {
         if !canvas.isControlMode { gpuStore.releaseAllControls() }
         snapshot.strokes.reserveCapacity(canvas.strokes.count + canvas.tmpStrokes.count)
         for stroke in canvas.strokes + canvas.tmpStrokes {
-            guard let entry = gpuStore.entry(for: stroke, makeVertices: { Self.makeStrokeVertices(stroke, slot: $0) }) else { continue }
+            guard let entry = gpuStore.entry(for: stroke, makeGeometry: { Self.makeStrokeGeometry(stroke, slot: $0) }) else { continue }
             if controlStrokes.contains(ObjectIdentifier(stroke)) {
                 gpuStore.updateControls(entry, key: [stroke.version, canvas.controlAppearanceRevisions[stroke.uuid] ?? 0]) {
                     makeControlInstances(stroke, slot: entry.slot)
@@ -1083,7 +1083,8 @@ final class InteractionModel {
             }
             var color = stroke.activeColor.linearRGBA
             if stroke.isFaceCullingEnabled { color.w = 0.6 }  // ベジェ編集中も形が分かる濃さ
-            snapshot.strokes.append(StrokeDrawItem(slot: entry.slot, pointRange: entry.pointRange, center: entry.center,
+            snapshot.strokes.append(StrokeDrawItem(slot: entry.slot, pointRange: entry.pointRange, segmentRange: entry.segmentRange,
+                                                   maxRadius: stroke.maxRadius, center: entry.center,
                                                    transform: stroke.rootTransform, color: color, controlRanges: entry.controlRanges))
         }
         gpuStore.endTick()
@@ -1091,6 +1092,8 @@ final class InteractionModel {
         snapshot.shared = SharedBuffers(
             points: gpuStore.points.buffer,
             pointCount: gpuStore.points.highWater,
+            segments: gpuStore.segments.buffer,
+            segmentCount: gpuStore.segments.highWater,
             controls: gpuStore.controls.map(\.buffer),
             controlCounts: gpuStore.controls.map(\.highWater),
             slotCount: gpuStore.slotCount,
@@ -1164,6 +1167,18 @@ final class InteractionModel {
             add(.sphere, sphere(g, 0.02), UIColor(red: 0, green: 1, blue: 0, alpha: 0.4), metallic: true)
         }
         return snapshot
+    }
+
+    /// ベジェがあれば区間の制御点だけを GPU に置き（曲線は GPU で復元する）、なければ点を置く
+    private static func makeStrokeGeometry(_ stroke: BezierStroke, slot: Int) -> StrokeGeometry {
+        let slotBits = Float(bitPattern: UInt32(slot))
+        let beziers = stroke.bezierPoints.beziers
+        if !beziers.isEmpty {
+            return .bezier(beziers.map {
+                BezierSegment(p0: SIMD4($0[0], slotBits), p1: SIMD4($0[1], 0), p2: SIMD4($0[2], 0), p3: SIMD4($0[3], 0))
+            })
+        }
+        return .points(makeStrokeVertices(stroke, slot: slot))
     }
 
     /// ストロークの点を GPU 用にする（w にストロークの番号を入れる）

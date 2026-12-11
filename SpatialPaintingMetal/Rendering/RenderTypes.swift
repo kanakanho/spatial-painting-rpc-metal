@@ -26,6 +26,16 @@ struct StrokeVertex {
     var tangent: SIMD4<Float>
 }
 
+/// ベジェ曲線の 1 区間（3 次ベジェの 4 点。Shaders.metal の BezierSegment と同じレイアウト）。
+/// 曲線上の点・太さ・接線は GPU が描くときに計算する
+struct BezierSegment {
+    /// w: ストロークの番号（UInt32 のビット列）
+    var p0: SIMD4<Float>
+    var p1: SIMD4<Float>
+    var p2: SIMD4<Float>
+    var p3: SIMD4<Float>
+}
+
 /// ストローク 1 本分の情報（Shaders.metal の StrokeInfo と同じレイアウト、毎フレーム書き込む）
 struct StrokeInfo {
     var model: simd_float4x4 = matrix_identity_float4x4
@@ -35,6 +45,8 @@ struct StrokeInfo {
     /// 制御点の開始位置と数（ControlCategory の順）
     var controlStart: SIMD4<UInt32> = .zero
     var controlCount: SIMD4<UInt32> = .zero
+    /// x: ベジェ区間の開始位置, y: 区間の数, z: 最大半径（Float のビット列）
+    var segments: SIMD4<UInt32> = .zero
 }
 
 /// ベジェ編集の制御点 1 個（32 バイト。Shaders.metal の ControlInstance と同じレイアウト）
@@ -131,7 +143,11 @@ struct DrawItem {
 
 struct StrokeDrawItem {
     var slot: Int
+    /// 点で描くストローク（描いている途中など、ベジェがないもの）
     var pointRange: Range<Int>
+    /// ベジェで描くストローク（GPU で曲線を復元する）
+    var segmentRange: Range<Int>
+    var maxRadius: Float
     var center: SIMD3<Float>
     var transform: simd_float4x4
     var color: SIMD4<Float>
@@ -144,6 +160,8 @@ struct StrokeDrawItem {
 struct SharedBuffers {
     var points: MTLBuffer
     var pointCount: Int
+    var segments: MTLBuffer
+    var segmentCount: Int
     /// ControlCategory の順
     var controls: [MTLBuffer]
     var controlCounts: [Int]

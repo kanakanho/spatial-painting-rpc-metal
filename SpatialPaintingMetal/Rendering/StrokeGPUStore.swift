@@ -118,6 +118,7 @@ final class StrokeGPUEntry {
     let slot: Int
     var version: Int = -1
     var pointRange: Range<Int> = 0..<0
+    var segmentRange: Range<Int> = 0..<0
     /// 点の平均（半透明の並べ替えに使う）
     var center: SIMD3<Float> = .zero
     /// 制御点（ControlCategory の順）と、それを作ったときの状態
@@ -129,6 +130,14 @@ final class StrokeGPUEntry {
     init(slot: Int) { self.slot = slot }
 }
 
+/// ストロークの形のデータ
+enum StrokeGeometry {
+    /// 点の列（ベジェがないストローク）
+    case points([StrokeVertex])
+    /// ベジェの区間（曲線は GPU で復元する）
+    case bezier([BezierSegment])
+}
+
 /// 制御点の種類（種類ごとにメッシュと描き方が違う）
 enum ControlCategory: Int, CaseIterable {
     case opaqueBox = 0
@@ -138,15 +147,16 @@ enum ControlCategory: Int, CaseIterable {
 
 @MainActor
 final class StrokeGPUStore {
-    let points = GPUArena<StrokeVertex>(initialCapacity: 64 * 1024, label: "StrokePoints")
+    let points = GPUArena<StrokeVertex>(initialCapacity: 16 * 1024, label: "StrokePoints")
+    let segments = GPUArena<BezierSegment>(initialCapacity: 16 * 1024, label: "StrokeBezierSegments")
     let controls = ControlCategory.allCases.map { GPUArena<ControlInstance>(initialCapacity: 16 * 1024, label: "ControlPoints\($0.rawValue)") }
 
     private var entries: [ObjectIdentifier: StrokeGPUEntry] = [:]
     private var freeSlots: [Int] = []
     private(set) var slotCount = 0
 
-    /// 点が変わっていれば書き直して、そのストロークの領域を返す
-    func entry(for stroke: BezierStroke, makeVertices: (_ slot: Int) -> [StrokeVertex]) -> StrokeGPUEntry? {
+    /// 形が変わっていれば書き直して、そのストロークの領域を返す
+    func entry(for stroke: BezierStroke, makeGeometry: (_ slot: Int) -> StrokeGeometry) -> StrokeGPUEntry? {
         var entry = stroke.gpuEntry
         if entry == nil || entry!.released {
             entry = StrokeGPUEntry(slot: takeSlot())
@@ -157,13 +167,22 @@ final class StrokeGPUStore {
         entry.touched = true
         if entry.version != stroke.version {
             points.release(entry.pointRange)
-            let vertices = makeVertices(entry.slot)
-            entry.pointRange = points.store(vertices)
-            entry.center = vertices.isEmpty ? .zero
-                : vertices.reduce(SIMD3<Float>.zero) { $0 + $1.positionRadius.xyz3 } / Float(vertices.count)
+            segments.release(entry.segmentRange)
+            entry.pointRange = 0..<0
+            entry.segmentRange = 0..<0
+            switch makeGeometry(entry.slot) {
+            case .points(let vertices):
+                entry.pointRange = points.store(vertices)
+                entry.center = vertices.isEmpty ? .zero
+                    : vertices.reduce(SIMD3<Float>.zero) { $0 + $1.positionRadius.xyz3 } / Float(vertices.count)
+            case .bezier(let list):
+                entry.segmentRange = segments.store(list)
+                entry.center = list.isEmpty ? .zero
+                    : list.reduce(SIMD3<Float>.zero) { $0 + $1.p0.xyz3 + $1.p3.xyz3 } / Float(list.count * 2)
+            }
             entry.version = stroke.version
         }
-        return entry.pointRange.count >= 2 ? entry : nil
+        return entry.pointRange.count >= 2 || !entry.segmentRange.isEmpty ? entry : nil
     }
 
     /// 制御点を `key` が変わったときだけ書き直す
@@ -188,6 +207,7 @@ final class StrokeGPUStore {
                 entry.touched = false
             } else {
                 points.release(entry.pointRange)
+                segments.release(entry.segmentRange)
                 releaseControls(entry)
                 entry.released = true
                 freeSlots.append(entry.slot)
@@ -195,6 +215,7 @@ final class StrokeGPUStore {
             }
         }
         points.advance()
+        segments.advance()
         controls.forEach { $0.advance() }
     }
 

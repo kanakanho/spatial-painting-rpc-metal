@@ -34,8 +34,39 @@ final class BezierStroke {
         didSet { version &+= 1 }
     }
 
-    /// ストロークを構成する点（ローカル座標）
-    var points: [SIMD3<Float>] = []
+    /// ストロークを構成する点（ローカル座標）。
+    /// ベジェがあるストロークは描画では使わず（曲線は GPU で復元する）、保存・送信・消しゴムの当たり判定で
+    /// 読まれたときに、ベジェから作り直す
+    var points: [SIMD3<Float>] {
+        get {
+            rebuildPointsIfNeeded()
+            return storedPoints
+        }
+        set {
+            storedPoints = newValue
+            pointsNeedRebuild = false
+        }
+    }
+    private var storedPoints: [SIMD3<Float>] = []
+    private var pointsNeedRebuild = false
+
+    /// 描いている途中の点を足す（配列を写さずに足す）
+    func appendPoint(_ point: SIMD3<Float>) {
+        rebuildPointsIfNeeded()
+        storedPoints.append(point)
+    }
+
+    /// 曲線を点にするときの、ベジェ 1 区間あたりの点の数（Shaders.metal の bezierResolution と同じ）
+    nonisolated static let curveResolution = 16
+
+    private func rebuildPointsIfNeeded() {
+        guard pointsNeedRebuild else { return }
+        pointsNeedRebuild = false
+        storedPoints = beziers2Points(beziers: bezierPoints.beziers, resolution: Self.curveResolution)
+        if let last = storedPoints.last {
+            storedPoints.append(last)
+        }
+    }
 
     /// 線の最大半径
     var maxRadius: Float = 1E-2
@@ -88,25 +119,13 @@ final class BezierStroke {
         updateMesh(false)
     }
 
-    /// ベジェがあれば点を再計算し、描画データを更新する
-    func updateMesh(_ flag: Bool = true, resolution: Int = 16) {
-        if flag, !bezierPoints.beziers.isEmpty {
-            points = beziers2Points(beziers: bezierPoints.beziers, resolution: resolution)
-            if let last = points.last {
-                points.append(last)
-            }
+    /// 描画データを更新する。`flag` のときベジェが変わったものとして、点は次に読まれたときに作り直す
+    /// （描画はベジェから GPU で曲線を復元するので、ここでは点を計算しない）
+    func updateMesh(_ flag: Bool = true) {
+        if flag, bezierPoints.count >= 2 {
+            pointsNeedRebuild = true
         }
         version &+= 1
-    }
-
-    func updateMeshEnableFaceCulling() {
-        isFaceCullingEnabled = true
-        updateMesh(true, resolution: 8)
-    }
-
-    func updateMeshDisableFaceCulling() {
-        isFaceCullingEnabled = false
-        updateMesh(true, resolution: 8)
     }
 
     /// 各点の太さ（元アプリのメッシュ生成と同じ式）

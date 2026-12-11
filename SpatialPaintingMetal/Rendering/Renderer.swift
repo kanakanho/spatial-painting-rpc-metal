@@ -36,6 +36,12 @@ final class Renderer: @unchecked Sendable {
     private let strokeTranslucent: MTLRenderPipelineState
     private let meshDepthOnly: MTLRenderPipelineState
     private let strokeDepthOnly: MTLRenderPipelineState
+    /// ベジェ 1 区間の頂点数（BezierStroke.curveResolution - 1 個の四角形 × 6）
+    private static let bezierVerticesPerSegment = (BezierStroke.curveResolution - 1) * 6
+    /// ベジェのストローク（GPU で曲線を復元する）
+    private let bezierOpaque: MTLRenderPipelineState
+    private let bezierTranslucent: MTLRenderPipelineState
+    private let bezierDepthOnly: MTLRenderPipelineState
     /// 球・箱をまとめて描くインスタンス描画用
     private let meshInstancedOpaque: MTLRenderPipelineState
     private let meshInstancedTranslucent: MTLRenderPipelineState
@@ -128,6 +134,9 @@ final class Renderer: @unchecked Sendable {
         strokeTranslucent = pipeline(vertex: "strokeVertex", blended: true)
         meshDepthOnly = pipeline(vertex: "meshVertex", blended: false, depthOnly: true)
         strokeDepthOnly = pipeline(vertex: "strokeVertex", blended: false, depthOnly: true)
+        bezierOpaque = pipeline(vertex: "bezierStrokeVertex", blended: false)
+        bezierTranslucent = pipeline(vertex: "bezierStrokeVertex", blended: true)
+        bezierDepthOnly = pipeline(vertex: "bezierStrokeVertex", blended: false, depthOnly: true)
         meshInstancedOpaque = pipeline(vertex: "meshInstancedVertex", blended: false)
         meshInstancedTranslucent = pipeline(vertex: "meshInstancedVertex", blended: true)
         meshInstancedDepthOnly = pipeline(vertex: "meshInstancedVertex", blended: false, depthOnly: true)
@@ -265,6 +274,7 @@ final class Renderer: @unchecked Sendable {
                 info.model = s.transform
                 info.color = s.color
                 info.points = SIMD4(UInt32(s.pointRange.lowerBound), UInt32(s.pointRange.count), s.isTranslucent ? 0 : 1, 0)
+                info.segments = SIMD4(UInt32(s.segmentRange.lowerBound), UInt32(s.segmentRange.count), s.maxRadius.bitPattern, 0)
                 for (k, r) in s.controlRanges.enumerated() where k < 4 {
                     info.controlStart[k] = UInt32(r.lowerBound)
                     info.controlCount[k] = UInt32(r.count)
@@ -291,12 +301,22 @@ final class Renderer: @unchecked Sendable {
         encodeBatch(opaqueBatch, encoder)
         if let shared {
             // 不透明なストロークは全部まとめて 1 回で描く
-            if snapshot.strokes.contains(where: { !$0.isTranslucent }) {
+            // （点で描くものと、ベジェから GPU で曲線を復元するものの 2 回）
+            let opaqueStrokes = snapshot.strokes.filter { !$0.isTranslucent }
+            if opaqueStrokes.contains(where: { $0.pointRange.count >= 2 }) {
                 encoder.setCullMode(.none)
                 encoder.setRenderPipelineState(strokeOpaque)
                 encoder.setVertexBuffer(shared.points, offset: 0, index: 0)
                 setPass(mode: 0)
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: shared.pointCount * 6)
+            }
+            if shared.segmentCount > 0, opaqueStrokes.contains(where: { !$0.segmentRange.isEmpty }) {
+                encoder.setCullMode(.none)
+                encoder.setRenderPipelineState(bezierOpaque)
+                encoder.setVertexBuffer(shared.segments, offset: 0, index: 8)
+                setPass(mode: 0)
+                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: Self.bezierVerticesPerSegment,
+                                       instanceCount: shared.segmentCount)
             }
             // 制御点（不透明の箱・球）も種類ごとに 1 回
             if snapshot.drawControls {
@@ -355,18 +375,29 @@ final class Renderer: @unchecked Sendable {
                 // 球・箱の描画で 0 番が書き換わっているので、毎回つなぎ直す
                 // （つなぎ直さないと、球・箱の後に並んだストロークが消える）
                 guard let shared else { continue }
-                encoder.setVertexBuffer(shared.points, offset: 0, index: 0)
                 setPass(mode: 1)
-                // ストロークの点は共有バッファの一部分。点 p と p+1 の四角形ごとに 6 頂点
-                let start = stroke.pointRange.lowerBound * 6
-                let count = (stroke.pointRange.count - 1) * 6
                 encoder.setCullMode(.none)
-                encoder.setDepthStencilState(depthWrite)
-                encoder.setRenderPipelineState(strokeDepthOnly)
-                encoder.drawPrimitives(type: .triangle, vertexStart: start, vertexCount: count)
-                encoder.setDepthStencilState(depthNearestOnly)
-                encoder.setRenderPipelineState(strokeTranslucent)
-                encoder.drawPrimitives(type: .triangle, vertexStart: start, vertexCount: count)
+                if !stroke.segmentRange.isEmpty {
+                    // ベジェの区間ごとに 1 インスタンス（曲線は GPU で復元する）
+                    encoder.setVertexBuffer(shared.segments, offset: 0, index: 8)
+                    for (pipelineState, depth) in [(bezierDepthOnly, depthWrite), (bezierTranslucent, depthNearestOnly)] {
+                        encoder.setDepthStencilState(depth)
+                        encoder.setRenderPipelineState(pipelineState)
+                        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: Self.bezierVerticesPerSegment,
+                                               instanceCount: stroke.segmentRange.count, baseInstance: stroke.segmentRange.lowerBound)
+                    }
+                } else {
+                    encoder.setVertexBuffer(shared.points, offset: 0, index: 0)
+                    // ストロークの点は共有バッファの一部分。点 p と p+1 の四角形ごとに 6 頂点
+                    let start = stroke.pointRange.lowerBound * 6
+                    let count = (stroke.pointRange.count - 1) * 6
+                    encoder.setDepthStencilState(depthWrite)
+                    encoder.setRenderPipelineState(strokeDepthOnly)
+                    encoder.drawPrimitives(type: .triangle, vertexStart: start, vertexCount: count)
+                    encoder.setDepthStencilState(depthNearestOnly)
+                    encoder.setRenderPipelineState(strokeTranslucent)
+                    encoder.drawPrimitives(type: .triangle, vertexStart: start, vertexCount: count)
+                }
             }
         }
         encoder.setCullMode(.back)

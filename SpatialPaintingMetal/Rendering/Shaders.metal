@@ -98,7 +98,19 @@ struct StrokeInfo {
     uint4 points;        // x: 開始位置, y: 点の数, z: 不透明なら 1
     uint4 controlStart;  // ControlCategory の順
     uint4 controlCount;
+    uint4 segments;      // x: ベジェ区間の開始位置, y: 区間の数, z: 最大半径（float のビット列）
 };
+
+/// ベジェ曲線の 1 区間（p0.w にストロークの番号）
+struct BezierSegment {
+    float4 p0;
+    float4 p1;
+    float4 p2;
+    float4 p3;
+};
+
+/// ベジェ 1 区間を何点に分けるか（BezierStroke.curveResolution と同じ）
+constant uint bezierResolution = 16;
 
 struct PassParams {
     uint mode;       // 0: 不透明なストロークだけ, 1: すべて
@@ -119,6 +131,36 @@ static VertexOut discardedVertex(ushort amp) {
     out.isStroke = 0;
     out.eye = amp;
     out.color = float4(0);
+    out.params = float4(0);
+    return out;
+}
+
+/// 帯の 1 頂点（位置・半径・接線はローカル座標）
+static VertexOut ribbonVertex(float3 localCenter, float localRadius, float3 localTangent, float side,
+                              StrokeInfo info, constant ViewUniforms &view, ushort amp) {
+    float3 center = (info.model * float4(localCenter, 1.0)).xyz;
+    float scale = length(info.model[0].xyz);
+    float radius = localRadius * scale;
+    float3 tangent = (info.model * float4(localTangent, 0.0)).xyz;
+    float3 toCamera = normalize(view.cameraPosition[amp].xyz - center);
+
+    float3 sideDir = cross(tangent, toCamera);
+    if (length(sideDir) < 1e-6) {
+        sideDir = cross(float3(0, 1, 0), toCamera);
+    }
+    sideDir = normalize(sideDir);
+
+    float3 world = center + sideDir * radius * side;
+    VertexOut out;
+    out.position = view.viewProjection[amp] * float4(world, 1.0);
+    out.worldPosition = world;
+    out.normal = toCamera;
+    out.sideDirection = sideDir;
+    out.viewDirection = toCamera;
+    out.side = side;
+    out.isStroke = 1;
+    out.eye = amp;
+    out.color = info.color;
     out.params = float4(0);
     return out;
 }
@@ -145,33 +187,64 @@ vertex VertexOut strokeVertex(uint vid [[vertex_id]],
     uint q = p + ((corner == 2 || corner == 3 || corner == 5) ? 1 : 0);
     float side = (corner == 1 || corner == 4 || corner == 5) ? 1.0 : -1.0;
     StrokeVertex v = points[q];
-
-    float3 center = (info.model * float4(v.positionRadius.xyz, 1.0)).xyz;
-    float scale = length(info.model[0].xyz);
-    float radius = v.positionRadius.w * scale;
-    float3 tangent = (info.model * float4(v.tangent.xyz, 0.0)).xyz;
-    float3 toCamera = normalize(view.cameraPosition[amp].xyz - center);
-
-    float3 sideDir = cross(tangent, toCamera);
-    if (length(sideDir) < 1e-6) {
-        sideDir = cross(float3(0, 1, 0), toCamera);
-    }
-    sideDir = normalize(sideDir);
-
-    float3 world = center + sideDir * radius * side;
-    VertexOut out;
-    out.position = view.viewProjection[amp] * float4(world, 1.0);
-    out.worldPosition = world;
-    out.normal = toCamera;
-    out.sideDirection = sideDir;
-    out.viewDirection = toCamera;
-    out.side = side;
-    out.isStroke = 1;
-    out.eye = amp;
-    out.color = info.color;
-    out.params = float4(0);
-    return out;
+    return ribbonVertex(v.positionRadius.xyz, v.positionRadius.w, v.tangent.xyz, side, info, view, amp);
 }
+
+/// 区間の t での点
+static float3 bezierPoint(BezierSegment b, float t) {
+    float u = 1.0 - t;
+    return u * u * u * b.p0.xyz + 3.0 * u * u * t * b.p1.xyz + 3.0 * u * t * t * b.p2.xyz + t * t * t * b.p3.xyz;
+}
+
+/// ストローク全体で i 番目の点（区間ごとに bezierResolution 点。区間の境目の点は共有する）
+static float3 curveSample(const device BezierSegment *segments, uint start, uint count, int i) {
+    uint steps = bezierResolution - 1;
+    uint last = count * steps;
+    uint j = uint(clamp(i, 0, int(last)));
+    uint seg = min(j / steps, count - 1);
+    float t = float(j - seg * steps) / float(steps);
+    return bezierPoint(segments[start + seg], t);
+}
+
+/// ベジェのストロークを、制御点から曲線を復元しながら帯として描く。
+/// 1 インスタンス = 1 区間で、区間内の bezierResolution - 1 個の四角形（6 頂点ずつ）を描く。
+/// 太さと接線は CPU で点にしていたときと同じ式（前の点との距離で細くし、前後の点の差を接線にする）
+vertex VertexOut bezierStrokeVertex(uint vid [[vertex_id]],
+                                    uint iid [[instance_id]],
+                                    ushort amp [[amplification_id]],
+                                    constant ViewUniforms &view [[buffer(1)]],
+                                    const device StrokeInfo *strokes [[buffer(5)]],
+                                    constant PassParams &pass [[buffer(6)]],
+                                    const device BezierSegment *segments [[buffer(8)]]) {
+    uint slot = as_type<uint>(segments[iid].p0.w);
+    if (slot >= pass.slotCount) { return discardedVertex(amp); }
+    StrokeInfo info = strokes[slot];
+    uint start = info.segments.x;
+    uint count = info.segments.y;
+    if (iid < start || iid >= start + count || (pass.mode == 0 && info.points.z == 0)) {
+        return discardedVertex(amp);
+    }
+    uint quad = vid / 6;
+    uint corner = vid % 6;
+    // 四角形の角: 0 (q,-) 1 (q,+) 2 (q+1,-) / 3 (q+1,-) 4 (q,+) 5 (q+1,+)
+    uint q = quad + ((corner == 2 || corner == 3 || corner == 5) ? 1 : 0);
+    float side = (corner == 1 || corner == 4 || corner == 5) ? 1.0 : -1.0;
+    int i = int((iid - start) * (bezierResolution - 1) + q);
+
+    float3 p = curveSample(segments, start, count, i);
+    float3 prev = curveSample(segments, start, count, i - 1);
+    float3 next = curveSample(segments, start, count, i + 1);
+    float maxRadius = as_type<float>(info.segments.z);
+    float radius = 0.0;
+    if (i > 0) {
+        float len = length(p - prev);
+        radius = len > 0.0 ? maxRadius * pow(clamp(maxRadius / len, 0.0, 1.0), 0.3) : maxRadius;
+    }
+    float3 tangent = next - prev;
+    tangent = length(tangent) < 1e-7 ? float3(1, 0, 0) : normalize(tangent);
+    return ribbonVertex(p, radius, tangent, side, info, view, amp);
+}
+
 
 struct ControlInstance {
     float4 centerSize;  // xyz: 中心, w: 大きさ（線なら太さ）

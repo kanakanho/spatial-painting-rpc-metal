@@ -173,7 +173,7 @@ final class PaintingCanvas {
             return
         }
 
-        individual.currentStroke?.points.append(position)
+        individual.currentStroke?.appendPoint(position)
         individual.currentStroke?.updateMesh()
         individualStrokeDic[userId] = individual
         touch()
@@ -224,12 +224,9 @@ final class PaintingCanvas {
     func setIsControlMode(_ isControlMode: Bool) {
         if self.isControlMode == isControlMode { return }
         self.isControlMode = isControlMode
+        // 曲線の形は変わらないので、見た目（線の内側を見せるか）だけ切り替える
         for stroke in strokes {
-            if isControlMode {
-                stroke.updateMeshEnableFaceCulling()
-            } else {
-                stroke.updateMeshDisableFaceCulling()
-            }
+            stroke.isFaceCullingEnabled = isControlMode
         }
         touch()
     }
