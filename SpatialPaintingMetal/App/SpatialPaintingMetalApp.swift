@@ -38,6 +38,7 @@ struct SpatialPaintingMetalApp: App {
         let appModel = appModel
         let interaction = appModel.interaction!
         interaction.start()
+        appModel.startSync()
 
         layerRenderer.onSpatialEvent = { events in
             interaction.handleSpatialEvents(events)
@@ -59,7 +60,7 @@ struct SpatialPaintingMetalApp: App {
                     }
                 case .invalidated:
                     interaction.stop()
-                    appModel.peerManager.stop()
+                    appModel.stopSync()
                     appModel.immersiveSpaceState = .closed
                 default:
                     break

@@ -56,6 +56,12 @@ struct ContentView: View {
             appModel.openWindowAction = { id in openWindow(id: id) }
             appModel.dismissWindowAction = { id in dismissWindow(id: id) }
         }
+        .onChange(of: appModel.immersiveSpaceState) { _, state in
+            // イマーシブ空間を閉じたら同期も終わるので、座標共有は最初からやり直す
+            if state == .closed {
+                sharedCoordinateState = .prepare
+            }
+        }
         .onChange(of: appModel.coordinateTransforms.session.state) { _, state in
             if state == .prepared {
                 sharedCoordinateState = .shared

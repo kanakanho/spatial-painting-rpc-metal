@@ -26,7 +26,8 @@ final class AppModel {
     let receiveExchangeDataWrapper = ExchangeDataWrapper()
     let mcPeerIDUUIDWrapper = MCPeerIDUUIDWrapper()
     let coordinateTransforms = CoordinateTransforms()
-    let peerManager: PeerManager
+    /// 起動時に作り、イマーシブ空間を閉じたら止めて捨てる（開き直したら作り直す）
+    @ObservationIgnored private(set) var peerManager: PeerManager?
     let rpcModel: RPCModel
 
     // MARK: お絵描き
@@ -46,13 +47,6 @@ final class AppModel {
 
     init() {
         painting = Painting(paintingCanvas: paintingCanvas, palette: palette)
-        peerManager = PeerManager(
-            sendExchangeDataWrapper: sendExchangeDataWrapper,
-            receiveExchangeDataWrapper: receiveExchangeDataWrapper,
-            mcPeerIDUUIDWrapper: mcPeerIDUUIDWrapper,
-            serviceType: "paint-metal"
-        )
-        peerManager.start()
         rpcModel = RPCModel(
             sendExchangeDataWrapper: sendExchangeDataWrapper,
             receiveExchangeDataWrapper: receiveExchangeDataWrapper,
@@ -63,5 +57,32 @@ final class AppModel {
             ]
         )
         interaction = InteractionModel(app: self)
+        // 相手を早く見つけられるよう、起動時から探索を始める（イマーシブ空間を閉じたら止め、開き直したらまた始める）
+        startSync()
+    }
+
+    /// 同期を始める（起動時と、イマーシブ空間を開いたとき。動いていれば何もしない）
+    func startSync() {
+        guard peerManager == nil else { return }
+        let manager = PeerManager(
+            sendExchangeDataWrapper: sendExchangeDataWrapper,
+            receiveExchangeDataWrapper: receiveExchangeDataWrapper,
+            mcPeerIDUUIDWrapper: mcPeerIDUUIDWrapper,
+            serviceType: "paint-metal"
+        )
+        manager.start()
+        peerManager = manager
+    }
+
+    /// 同期を終える（イマーシブ空間を閉じたとき）
+    func stopSync() {
+        guard let manager = peerManager else { return }
+        // 切断の通知で探索が再開されないよう、先に通知を止めてから探索を止めて切断する
+        // （探索中のまま PeerManager が解放されると落ちるため）
+        manager.session.delegate = nil
+        manager.stop()
+        manager.session.disconnect()
+        mcPeerIDUUIDWrapper.standby.removeAll()
+        peerManager = nil
     }
 }
