@@ -341,10 +341,6 @@ final class Renderer: @unchecked Sendable {
             }
         }
         translucents.sort { $0.0 > $1.0 }
-        if let shared, !translucentStrokes.isEmpty {
-            encoder.setVertexBuffer(shared.points, offset: 0, index: 0)
-            setPass(mode: 1)
-        }
         for (_, t) in translucents {
             switch t {
             case .item(let item):
@@ -356,6 +352,11 @@ final class Renderer: @unchecked Sendable {
                 encoder.setRenderPipelineState(meshTranslucent)
                 draw(item, encoder)
             case .stroke(let stroke):
+                // 球・箱の描画で 0 番が書き換わっているので、毎回つなぎ直す
+                // （つなぎ直さないと、球・箱の後に並んだストロークが消える）
+                guard let shared else { continue }
+                encoder.setVertexBuffer(shared.points, offset: 0, index: 0)
+                setPass(mode: 1)
                 // ストロークの点は共有バッファの一部分。点 p と p+1 の四角形ごとに 6 頂点
                 let start = stroke.pointRange.lowerBound * 6
                 let count = (stroke.pointRange.count - 1) * 6

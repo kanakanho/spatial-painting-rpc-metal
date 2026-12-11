@@ -950,7 +950,7 @@ final class InteractionModel {
     private static let controlPalette: [SIMD4<Float>] = [
         UIColor.gold.linearRGBA,
         UIColor(red: 220 / 255, green: 220 / 255, blue: 220 / 255, alpha: 0.1).linearRGBA,
-        UIColor(white: 1, alpha: 0.5).linearRGBA,
+        UIColor(white: 0.95, alpha: 1).linearRGBA,  // 端点（アンカー）は不透明にして見やすく
         UIColor.blue.linearRGBA,
         UIColor.red.linearRGBA,
         UIColor.srgb(0.0168, 0.198, 1).linearRGBA,
@@ -1032,7 +1032,7 @@ final class InteractionModel {
                 }
             }
             var color = stroke.activeColor.linearRGBA
-            if stroke.isFaceCullingEnabled { color.w = 0.35 }
+            if stroke.isFaceCullingEnabled { color.w = 0.6 }  // ベジェ編集中も形が分かる濃さ
             snapshot.strokes.append(StrokeDrawItem(slot: entry.slot, pointRange: entry.pointRange, center: entry.center,
                                                    transform: stroke.rootTransform, color: color, controlRanges: entry.controlRanges))
         }
