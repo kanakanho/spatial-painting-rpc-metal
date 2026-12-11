@@ -297,6 +297,40 @@ static float3 evalSH(const device float4 *sh, float3 n) {
     return max(e, 0.0);
 }
 
+/// 法線 n の面の色（部屋の光または固定のライト + 金属のハイライト）。premultiplied で返す
+static float4 shade(float3 n, float3 worldPosition, uint eye, float4 color4, float4 params,
+                    constant ViewUniforms &view, const device float4 *environmentSH) {
+    float3 V = normalize(view.cameraPosition[eye].xyz - worldPosition);
+    float3 color;
+    float3 L;
+    float3 specularLight;
+    if (environmentSH[9].x > 0.5) {
+        // 部屋の明るさ・色に合わせる
+        float exposure = environmentSH[9].y;
+        float3 irradiance = evalSH(environmentSH, n) * exposure;
+        color = color4.rgb * max(irradiance, float3(0.02));
+        // ハイライトは部屋でいちばん明るい方向から（L1 の係数の向き）
+        float3 lum = float3(0.2126, 0.7152, 0.0722);
+        float3 dominant = float3(dot(environmentSH[3].rgb, lum), dot(environmentSH[1].rgb, lum), dot(environmentSH[2].rgb, lum));
+        L = length(dominant) > 1e-5 ? normalize(dominant) : float3(0, 1, 0);
+        specularLight = evalSH(environmentSH, L) * exposure;
+    } else {
+        // 環境プローブがないとき（シミュレーターなど）は固定のライト
+        L = normalize(float3(0.3, 1.0, 0.4));
+        float3 L2 = normalize(float3(-0.4, 0.3, -0.6));
+        float diffuse = max(dot(n, L), 0.0) * 0.55 + max(dot(n, L2), 0.0) * 0.2 + 0.35;
+        color = color4.rgb * diffuse;
+        specularLight = float3(1.0);
+    }
+    if (params.x > 0.5) {
+        float3 H = normalize(L + V);
+        float spec = pow(max(dot(n, H), 0.0), 40.0);
+        color = color * 0.8 + spec * 0.6 * specularLight;
+    }
+    return float4(color * color4.a, color4.a);  // premultiplied
+}
+
+
 fragment float4 litFragment(VertexOut in [[stage_in]],
                             constant ViewUniforms &view [[buffer(1)]],
                             const device float4 *environmentSH [[buffer(3)]]) {
@@ -311,32 +345,93 @@ fragment float4 litFragment(VertexOut in [[stage_in]],
     } else {
         n = normalize(in.normal);
     }
-    float3 V = normalize(view.cameraPosition[in.eye].xyz - in.worldPosition);
-    float3 color;
-    float3 L;
-    float3 specularLight;
-    if (environmentSH[9].x > 0.5) {
-        // 部屋の明るさ・色に合わせる
-        float exposure = environmentSH[9].y;
-        float3 irradiance = evalSH(environmentSH, n) * exposure;
-        color = in.color.rgb * max(irradiance, float3(0.02));
-        // ハイライトは部屋でいちばん明るい方向から（L1 の係数の向き）
-        float3 lum = float3(0.2126, 0.7152, 0.0722);
-        float3 dominant = float3(dot(environmentSH[3].rgb, lum), dot(environmentSH[1].rgb, lum), dot(environmentSH[2].rgb, lum));
-        L = length(dominant) > 1e-5 ? normalize(dominant) : float3(0, 1, 0);
-        specularLight = evalSH(environmentSH, L) * exposure;
-    } else {
-        // 環境プローブがないとき（シミュレーターなど）は固定のライト
-        L = normalize(float3(0.3, 1.0, 0.4));
-        float3 L2 = normalize(float3(-0.4, 0.3, -0.6));
-        float diffuse = max(dot(n, L), 0.0) * 0.55 + max(dot(n, L2), 0.0) * 0.2 + 0.35;
-        color = in.color.rgb * diffuse;
-        specularLight = float3(1.0);
-    }
-    if (in.params.x > 0.5) {
-        float3 H = normalize(L + V);
-        float spec = pow(max(dot(n, H), 0.0), 40.0);
-        color = color * 0.8 + spec * 0.6 * specularLight;
-    }
-    return float4(color * in.color.a, in.color.a);  // premultiplied
+    return shade(n, in.worldPosition, in.eye, in.color, in.params, view, environmentSH);
+}
+
+// MARK: - ベジェ編集のハンドルの球（インポスター）
+
+/// 球を 2 枚の三角形（視線に向けた四角形）で描き、フラグメントで光線と球の交点から形・法線・深度を求める。
+/// 本物の球のメッシュ（数百枚の三角形）を何万個も描くより GPU がずっと軽い。
+struct ImpostorOut {
+    float4 position [[position]];
+    float3 worldPosition;
+    float3 center [[flat]];
+    float radius [[flat]];
+    uint eye [[flat]];
+    float4 color [[flat]];
+    float4 params [[flat]];
+};
+
+vertex ImpostorOut controlSphereVertex(uint vid [[vertex_id]],
+                                       uint iid [[instance_id]],
+                                       ushort amp [[amplification_id]],
+                                       constant ViewUniforms &view [[buffer(1)]],
+                                       const device ControlInstance *instances [[buffer(4)]],
+                                       const device StrokeInfo *strokes [[buffer(5)]],
+                                       constant PassParams &pass [[buffer(6)]],
+                                       constant float4 *palette [[buffer(7)]]) {
+    ImpostorOut out;
+    out.position = float4(0, 0, -1, 1);
+    out.worldPosition = float3(0);
+    out.center = float3(0);
+    out.radius = 0;
+    out.eye = amp;
+    out.color = float4(0);
+    out.params = float4(0);
+
+    ControlInstance c = instances[iid];
+    uint style = as_type<uint>(c.axisStyle.w);
+    uint slot = style >> 16;
+    if (slot >= pass.slotCount) { return out; }
+    StrokeInfo info = strokes[slot];
+    uint start = info.controlStart[pass.category];
+    if (iid < start || iid >= start + info.controlCount[pass.category]) { return out; }
+
+    float3 center = c.centerSize.xyz;
+    float radius = c.centerSize.w;
+    float3 toCamera = view.cameraPosition[amp].xyz - center;
+    float dist = length(toCamera);
+    if (dist <= radius * 1.01) { return out; }  // 球の中に目がある
+    float3 forward = toCamera / dist;
+    float3 up0 = abs(forward.y) < 0.99 ? float3(0, 1, 0) : float3(1, 0, 0);
+    float3 right = normalize(cross(up0, forward));
+    float3 up = cross(forward, right);
+    // 透視で見える輪郭が四角形からはみ出さないよう少し大きくする
+    float extent = radius * dist / sqrt(dist * dist - radius * radius);
+    float2 corner = float2((vid & 1) ? 1.0 : -1.0, (vid & 2) ? 1.0 : -1.0);
+    float3 world = center + (right * corner.x + up * corner.y) * extent;
+
+    out.position = view.viewProjection[amp] * float4(world, 1.0);
+    out.worldPosition = world;
+    out.center = center;
+    out.radius = radius;
+    out.color = palette[style & 0xFF];
+    out.params = float4((style >> 8) & 1, (style >> 9) & 1, 0, 0);
+    return out;
+}
+
+struct ImpostorFragmentOut {
+    float4 color [[color(0)]];
+    float depth [[depth(any)]];
+};
+
+fragment ImpostorFragmentOut sphereImpostorFragment(ImpostorOut in [[stage_in]],
+                                                    constant ViewUniforms &view [[buffer(1)]],
+                                                    const device float4 *environmentSH [[buffer(3)]]) {
+    float3 origin = view.cameraPosition[in.eye].xyz;
+    float3 dir = normalize(in.worldPosition - origin);
+    float3 oc = origin - in.center;
+    float b = dot(oc, dir);
+    float c = dot(oc, oc) - in.radius * in.radius;
+    float h = b * b - c;
+    if (h < 0) { discard_fragment(); }
+    float t = -b - sqrt(h);
+    float3 hit = origin + dir * t;
+    float3 n = normalize(hit - in.center);
+    float4 clip = view.viewProjection[in.eye] * float4(hit, 1.0);
+
+    ImpostorFragmentOut out;
+    out.depth = clip.z / clip.w;
+    out.color = shade(n, hit, in.eye, in.color, in.params, view, environmentSH);
+    return out;
 }

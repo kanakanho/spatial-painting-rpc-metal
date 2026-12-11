@@ -44,6 +44,8 @@ final class Renderer: @unchecked Sendable {
     private let controlOpaque: MTLRenderPipelineState
     private let controlTranslucent: MTLRenderPipelineState
     private let controlDepthOnly: MTLRenderPipelineState
+    /// ハンドルの球（インポスター）
+    private let controlSphere: MTLRenderPipelineState
     /// インスタンスごとの行列と色（フレームごとに使い回す）
     private var instanceBuffers: [MTLBuffer?] = Array(repeating: nil, count: maxBuffersInFlight)
     private var instanceSlot = 0
@@ -98,10 +100,10 @@ final class Renderer: @unchecked Sendable {
         sd.magFilter = .linear
         sd.mipFilter = .linear
         environmentSampler = device.makeSamplerState(descriptor: sd)!
-        func pipeline(vertex: String, blended: Bool, depthOnly: Bool = false) -> MTLRenderPipelineState {
+        func pipeline(vertex: String, fragment: String = "litFragment", blended: Bool, depthOnly: Bool = false) -> MTLRenderPipelineState {
             let d = MTLRenderPipelineDescriptor()
             d.vertexFunction = library.makeFunction(name: vertex)
-            d.fragmentFunction = library.makeFunction(name: "litFragment")
+            d.fragmentFunction = library.makeFunction(name: fragment)
             d.colorAttachments[0].pixelFormat = colorFormat
             d.depthAttachmentPixelFormat = depthFormat
             d.maxVertexAmplificationCount = viewCount
@@ -132,6 +134,7 @@ final class Renderer: @unchecked Sendable {
         controlOpaque = pipeline(vertex: "controlVertex", blended: false)
         controlTranslucent = pipeline(vertex: "controlVertex", blended: true)
         controlDepthOnly = pipeline(vertex: "controlVertex", blended: false, depthOnly: true)
+        controlSphere = pipeline(vertex: "controlSphereVertex", fragment: "sphereImpostorFragment", blended: false)
 
         let dw = MTLDepthStencilDescriptor()
         dw.depthCompareFunction = .greater  // reverse-Z
@@ -300,7 +303,15 @@ final class Renderer: @unchecked Sendable {
                 encoder.setCullMode(.back)
                 encoder.setRenderPipelineState(controlOpaque)
                 drawControls(.opaqueBox, mesh: box, shared, encoder, setPass)
-                drawControls(.opaqueSphere, mesh: sphere, shared, encoder, setPass)
+                // ハンドルの球は 1 個 2 枚の三角形（インポスター）で描く
+                let sphereCount = shared.controlCounts[ControlCategory.opaqueSphere.rawValue]
+                if sphereCount > 0 {
+                    encoder.setCullMode(.none)
+                    encoder.setRenderPipelineState(controlSphere)
+                    setPass(mode: 1, category: UInt32(ControlCategory.opaqueSphere.rawValue))
+                    encoder.setVertexBuffer(shared.controls[ControlCategory.opaqueSphere.rawValue], offset: 0, index: 4)
+                    encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: sphereCount)
+                }
             }
         }
 

@@ -1027,7 +1027,7 @@ final class InteractionModel {
         for stroke in canvas.strokes + canvas.tmpStrokes {
             guard let entry = gpuStore.entry(for: stroke, makeVertices: { Self.makeStrokeVertices(stroke, slot: $0) }) else { continue }
             if controlStrokes.contains(ObjectIdentifier(stroke)) {
-                gpuStore.updateControls(entry, key: [stroke.version, canvas.controlAppearanceRevision]) {
+                gpuStore.updateControls(entry, key: [stroke.version, canvas.controlAppearanceRevisions[stroke.uuid] ?? 0]) {
                     makeControlInstances(stroke, slot: entry.slot)
                 }
             }

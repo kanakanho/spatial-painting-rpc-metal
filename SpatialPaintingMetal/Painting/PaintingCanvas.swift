@@ -57,10 +57,18 @@ final class PaintingCanvas {
     var isBezierSelected: Bool = false
     var selectedBezierPosition: SIMD3<Float> = .zero
     var controlAppearances: [ControlTarget: ControlAppearance] = [:] {
-        didSet { controlAppearanceRevision &+= 1 }
+        didSet {
+            // 見た目が変わった制御点のストロークだけ番号を進める（そのストロークの描画データだけ作り直す）
+            for (target, appearance) in controlAppearances where oldValue[target] != appearance {
+                controlAppearanceRevisions[target.strokeId, default: 0] &+= 1
+            }
+            for target in oldValue.keys where controlAppearances[target] == nil {
+                controlAppearanceRevisions[target.strokeId, default: 0] &+= 1
+            }
+        }
     }
-    /// 制御点の見た目が変わったら増える番号（描画データの作り直しの判断に使う）
-    private(set) var controlAppearanceRevision = 0
+    /// ストロークごとの、制御点の見た目が変わった回数
+    private(set) var controlAppearanceRevisions: [UUID: Int] = [:]
 
     // MARK: 読み込み中ストロークのバウンディングボックス
     var tmpBoundingBox: BoundingBoxCube = BoundingBoxCube()
