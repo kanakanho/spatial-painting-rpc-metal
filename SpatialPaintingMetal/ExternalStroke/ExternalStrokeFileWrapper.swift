@@ -147,9 +147,8 @@ final class ExternalStrokeFileWrapper {
         ctx.setLineWidth(4)
 
         // 描画
-        for (idx, stroke): (Int, BezierStroke) in strokes.enumerated() {
+        for (stroke, proj): (BezierStroke, [SIMD2<Float>]) in zip(strokes, all2D) {
             ctx.setStrokeColor(stroke.activeColor.cgColor)
-            let proj: [SIMD2<Float>] = all2D[idx]
             guard proj.count > 1 else { continue }
             ctx.beginPath()
             let first: SIMD2<Float> = proj[0]

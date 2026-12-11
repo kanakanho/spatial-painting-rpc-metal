@@ -16,9 +16,9 @@ func beziers2Points(beziers: [[SIMD3<Float>]], resolution: Int = 16) -> [SIMD3<F
         return []
     }
 
-    // enumerated() を使って、現在のセグメントが最後かどうかを判定する
-    for (index, bezier) in beziers.enumerated() {
-        let isLastSegment = index == beziers.count - 1
+    // インデックスと一緒に回して、現在のセグメントが最後かどうかを判定する
+    for (index, bezier) in zip(beziers.indices, beziers) {
+        let isLastSegment = index == beziers.index(before: beziers.endIndex)
 
         // isLastSegmentがtrueの場合（最後のセグメント）、終点まで含める (resolution回ループ)
         // isLastSegmentがfalseの場合（途中のセグメント）、終点を含めない (resolution - 1回ループ)
@@ -274,7 +274,7 @@ struct BezierFitter {
         guard let firstPoint = points.first, let lastPoint = points.last else { return [] }
 
         var tangentTerms = [[SIMD3<Float>]](repeating: [.zero, .zero], count: parameters.count)
-        for (i, u) in parameters.enumerated() {
+        for (i, u) in zip(parameters.indices, parameters) {
             let ux = 1.0 - u
             tangentTerms[i][0] = leftTangent * (3 * u * pow(ux, 2))
             tangentTerms[i][1] = rightTangent * (3 * ux * pow(u, 2))
@@ -286,7 +286,7 @@ struct BezierFitter {
         var x0: Float = 0.0
         var x1: Float = 0.0
 
-        for (i, p) in points.enumerated() {
+        for (i, p) in zip(points.indices, points) {
             let a = tangentTerms[i]
             c00 += dot(a[0], a[0])
             c01 += dot(a[0], a[1])
@@ -366,7 +366,7 @@ struct BezierFitter {
 
         let tDistMap = mapTToRelativeDistances(bez: bez, parts: 10)
 
-        for (i, (point, param)) in zip(points, parameters).enumerated() {
+        for (i, (point, param)) in zip(points.indices, zip(points, parameters)) {
             let t = findT(bez: bez, param: param, tDistMap: tDistMap)
             let v = Bezier.q(controlPoints: bez, t: t) - point
             let dist = length_squared(v)  // 二乗距離を使用

@@ -208,8 +208,9 @@ final class PaintingCanvas {
     }
 
     private func addEraserColliders(for stroke: BezierStroke, points: [SIMD3<Float>]? = nil) {
-        for (i, p) in (points ?? stroke.points).enumerated() where i % 5 == 0 {
-            eraserColliders.append(EraserCollider(strokeId: stroke.uuid, position: p))
+        let source = points ?? stroke.points
+        for i in stride(from: source.startIndex, to: source.endIndex, by: 5) {
+            eraserColliders.append(EraserCollider(strokeId: stroke.uuid, position: source[i]))
         }
     }
 

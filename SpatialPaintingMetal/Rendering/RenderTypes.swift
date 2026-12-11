@@ -162,7 +162,7 @@ struct StrokeDrawItem {
         info.color = color
         info.points = SIMD4(UInt32(pointRange.lowerBound), UInt32(pointRange.count), isTranslucent ? 0 : 1, 0)
         info.segments = SIMD4(UInt32(segmentRange.lowerBound), UInt32(segmentRange.count), maxRadius.bitPattern, 0)
-        for (k, r) in controlRanges.enumerated() where k < 4 {
+        for (k, r) in zip(controlRanges.indices, controlRanges) where k < 4 {
             info.controlStart[k] = UInt32(r.lowerBound)
             info.controlCount[k] = UInt32(r.count)
         }

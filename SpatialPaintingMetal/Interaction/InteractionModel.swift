@@ -574,7 +574,7 @@ final class InteractionModel {
         for (name, m) in modeTransforms {
             result.append(Collider(id: .mode(name), shape: .box(OrientedBox(transform: m, halfExtents: SIMD3(repeating: 0.02)))))
         }
-        for (i, e) in canvas.eraserColliders.enumerated() {
+        for (i, e) in zip(canvas.eraserColliders.indices, canvas.eraserColliders) {
             result.append(
                 Collider(
                     id: .clear(strokeId: e.strokeId, index: i), shape: .box(OrientedBox(transform: simd_float4x4(translation: e.position), halfExtents: SIMD3(repeating: EraserCollider.halfExtent)))))

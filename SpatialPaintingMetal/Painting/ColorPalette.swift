@@ -174,15 +174,15 @@ final class ColorPalette {
         let yOff = centerHeight
         let offset = SIMD3<Float>(0, yOff, 0)
 
-        for (index, colorBall) in basicBalls.enumerated() {
+        for (index, colorBall) in zip(basicBalls.indices, basicBalls) {
             let newPosition = extendedPoint(position + offset, unitVector2, colorBall.position.x)
             if colorBall.position.x > 0 {
                 colorPositions[colorBall.id] = newPosition
-                if index == basicBalls.count - 1 { toolPosition += newPosition }
+                if index == basicBalls.index(before: basicBalls.endIndex) { toolPosition += newPosition }
             } else {
                 let newPosition2 = extendedPoint(newPosition, distVector2, colorBall.position.x / 1.5)
                 colorPositions[colorBall.id] = newPosition2
-                if index == 0 { grayscalePosition += newPosition2 }
+                if index == basicBalls.startIndex { grayscalePosition += newPosition2 }
             }
 
             if colorBall.id == selectedBasicColorName {
