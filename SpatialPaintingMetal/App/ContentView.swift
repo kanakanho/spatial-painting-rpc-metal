@@ -36,6 +36,8 @@ struct ContentView: View {
                         Button("Start Sharing") {
                             sharedCoordinateState = .sharing
                         }
+                        // 同期はイマーシブ空間を開いている間だけ動くので、開くまでは押せない
+                        .disabled(appModel.immersiveSpaceState != .open)
                         Spacer()
                     }
                 case .sharing:
