@@ -6,21 +6,21 @@
 //
 
 import Foundation
-import simd
-import UIKit
 import ImageIO
+import UIKit
+import simd
 
 @MainActor
 @Observable
 final class ExternalStrokeFileWrapper {
     private let documentDirectory: URL
     private var fileDir: URL
-    
+
     var isFileManagerActive: Bool = false
-    
-    var planeNormalVector: SIMD3<Float> = SIMD3<Float>(0,0,0)
-    var planePoint: SIMD3<Float> = SIMD3<Float>(0,0,0)
-    
+
+    var planeNormalVector: SIMD3<Float> = SIMD3<Float>(0, 0, 0)
+    var planePoint: SIMD3<Float> = SIMD3<Float>(0, 0, 0)
+
     init() {
         self.documentDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
         fileDir = documentDirectory.appendingPathComponent("StrokeCanvas/")
@@ -34,9 +34,9 @@ final class ExternalStrokeFileWrapper {
             }
         }
     }
-    
+
     /// 外部に保存する
-    func writeStroke(strokes : [BezierStroke], displayScale: CGFloat, planeNormalVector: SIMD3<Float>, planePoint: SIMD3<Float>) {
+    func writeStroke(strokes: [BezierStroke], displayScale: CGFloat, planeNormalVector: SIMD3<Float>, planePoint: SIMD3<Float>) {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let nowDate = Date()
@@ -46,11 +46,11 @@ final class ExternalStrokeFileWrapper {
             // 先にディレクトリを作成
             let directoryURL = jsonFileURL.deletingLastPathComponent()
             try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true, attributes: nil)
-            
+
             let data = try encoder.encode(strokes.map(\.data))
             try data.write(to: jsonFileURL)
             print("File written to: \(jsonFileURL.path)")
-            
+
             guard let imageData = makePNGData(strokes: strokes, planeNormal: planeNormalVector, planePoint: planePoint, displayScale: displayScale) else {
                 print("Error converting image to PNG data")
                 return
@@ -62,7 +62,7 @@ final class ExternalStrokeFileWrapper {
             print("Error writing file: \(error)")
         }
     }
-    
+
     /// ストロークを削除する
     func deleteStroke(in selectedImageURL: URL) {
         // 選択されたディレクトリの URL を取得
@@ -75,20 +75,18 @@ final class ExternalStrokeFileWrapper {
             print("Error deleting directory: \(error)")
         }
     }
-    
+
     /// ストロークから画像を作る
     private func makePNGData(strokes: [BezierStroke], planeNormal: SIMD3<Float>, planePoint: SIMD3<Float>, displayScale: CGFloat) -> Data? {
         let canvasSize: CGSize = CGSize(width: 1024, height: 1024)
-        /*
-         let n = normalize(planeNormal)
-         let arbitrary: SIMD3<Float> = abs(n.x) < 0.9 ? [1,0,0] : [0,1,0]
-         let u = normalize(cross(n, arbitrary)), v = cross(n, u)
-         */
+        // let n = normalize(planeNormal)
+        // let arbitrary: SIMD3<Float> = abs(n.x) < 0.9 ? [1,0,0] : [0,1,0]
+        // let u = normalize(cross(n, arbitrary)), v = cross(n, u)
         // planeNormal を正規化
         let n: SIMD3<Float> = normalize(planeNormal)
         // ワールドの下向きベクトル
         let worldUp: SIMD3<Float> = SIMD3<Float>(0, -1, 0)
-        
+
         // 1) worldUpを平面に落とした「平面内の上向きvを計算
         var v: SIMD3<Float> = worldUp - n * dot(worldUp, n)
         // もしほとんどゼロベクトル（planeNormalがworldUpと平行）なら
@@ -98,10 +96,10 @@ final class ExternalStrokeFileWrapper {
         } else {
             v = normalize(v)
         }
-        
+
         // 2) X軸方向uは外積で
         let u: SIMD3<Float> = normalize(cross(v, n))
-        
+
         // 以降はu,vを使って3D→2D射影
         // 2D射影＋バウンディング計算
         var all2D: [[SIMD2<Float>]] = []
@@ -115,23 +113,26 @@ final class ExternalStrokeFileWrapper {
                 let pProj: SIMD3<Float> = p - dot(p - planePoint, n) * n
                 let x: Float = dot(pProj - planePoint, u)
                 let y: Float = dot(pProj - planePoint, v)
-                proj.append([x,y])
-                minX = min(minX, x); maxX = max(maxX, x)
-                minY = min(minY, y); maxY = max(maxY, y)
+                proj.append([x, y])
+                minX = min(minX, x)
+                maxX = max(maxX, x)
+                minY = min(minY, y)
+                maxY = max(maxY, y)
             }
             all2D.append(proj)
         }
-        
+
         // スケーリング
         let inset: CGFloat = 50
         let wF: Float = maxX - minX
         let hF: Float = maxY - minY
-        let scale: CGFloat = min((canvasSize.width - inset*2)/CGFloat(wF),
-                        (canvasSize.height - inset*2)/CGFloat(hF))
-        
+        let scale: CGFloat = min(
+            (canvasSize.width - inset * 2) / CGFloat(wF),
+            (canvasSize.height - inset * 2) / CGFloat(hF))
+
         // CGContext作成
         guard let cs: CGColorSpace = CGColorSpace(name: CGColorSpace.sRGB),
-              let ctx: CGContext = CGContext(
+            let ctx: CGContext = CGContext(
                 data: nil,
                 width: Int(canvasSize.width * displayScale),
                 height: Int(canvasSize.height * displayScale),
@@ -139,11 +140,12 @@ final class ExternalStrokeFileWrapper {
                 bytesPerRow: 0,
                 space: cs,
                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-              ) else { return nil }
+            )
+        else { return nil }
         ctx.scaleBy(x: displayScale, y: displayScale)
         ctx.setLineCap(.round)
         ctx.setLineWidth(4)
-        
+
         // 描画
         for (idx, stroke): (Int, BezierStroke) in strokes.enumerated() {
             ctx.setStrokeColor(stroke.activeColor.cgColor)
@@ -151,51 +153,55 @@ final class ExternalStrokeFileWrapper {
             guard proj.count > 1 else { continue }
             ctx.beginPath()
             let first: SIMD2<Float> = proj[0]
-            ctx.move(to: CGPoint(
-                x: CGFloat(first.x - minX)*scale + inset,
-                y: CGFloat(maxY - first.y)*scale + inset
-            ))
-            for pt: SIMD2<Float> in proj.dropFirst() {
-                ctx.addLine(to: CGPoint(
-                    x: CGFloat(pt.x - minX)*scale + inset,
-                    y: CGFloat(maxY - pt.y)*scale + inset
+            ctx.move(
+                to: CGPoint(
+                    x: CGFloat(first.x - minX) * scale + inset,
+                    y: CGFloat(maxY - first.y) * scale + inset
                 ))
+            for pt: SIMD2<Float> in proj.dropFirst() {
+                ctx.addLine(
+                    to: CGPoint(
+                        x: CGFloat(pt.x - minX) * scale + inset,
+                        y: CGFloat(maxY - pt.y) * scale + inset
+                    ))
             }
             ctx.strokePath()
         }
-        
+
         guard let cgImg: CGImage = ctx.makeImage() else { return nil }
-        
+
         // 90°回転
         //let finalImage = rotateCGImage90Clockwise(cgImg) ?? cgImg
-        
+
         // CGImageDestination で PNG データ化
         let mutableData: CFMutableData = CFDataCreateMutable(nil, 0)!
-        guard let dest: CGImageDestination = CGImageDestinationCreateWithData(
-            mutableData,
-            "public.png" as CFString,
-            1,
-            nil
-        ) else {
+        guard
+            let dest: CGImageDestination = CGImageDestinationCreateWithData(
+                mutableData,
+                "public.png" as CFString,
+                1,
+                nil
+            )
+        else {
             return nil
         }
-        CGImageDestinationAddImage(dest, cgImg /*finalImage*/, nil)
+        CGImageDestinationAddImage(dest, cgImg, nil)
         guard CGImageDestinationFinalize(dest) else {
             return nil
         }
         return mutableData as Data
     }
-    
+
     /// CGImageを90°時計回りに回転した新しいCGImageを返す
     func rotateCGImage90Clockwise(_ image: CGImage) -> CGImage? {
         let w = image.width
         let h = image.height
-        
+
         guard
             let colorSpace = image.colorSpace,
             let ctx = CGContext(
                 data: nil,
-                width: h,               // 幅と高さを反転
+                width: h,  // 幅と高さを反転
                 height: w,
                 bitsPerComponent: image.bitsPerComponent,
                 bytesPerRow: 0,
@@ -205,16 +211,16 @@ final class ExternalStrokeFileWrapper {
         else {
             return nil
         }
-        
+
         // 原点を左下（新コンテキストの (0,w)）に移動
         ctx.translateBy(x: 0, y: CGFloat(w))
         // -90° 回転 (radians)
-        ctx.rotate(by: -CGFloat.pi/2)
+        ctx.rotate(by: -CGFloat.pi / 2)
         // 元画像を描画
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: CGFloat(w), height: CGFloat(h)))
         return ctx.makeImage()
     }
-    
+
     /// ディレクトリの一覧を取得する
     func listDirs() -> [URL] {
         do {
@@ -229,7 +235,7 @@ final class ExternalStrokeFileWrapper {
             return []
         }
     }
-    
+
     /// jsonを取得する
     func readStrokes(in dateStr: String) -> [BezierStroke] {
         do {
@@ -238,13 +244,12 @@ final class ExternalStrokeFileWrapper {
             let decoder = JSONDecoder()
             let strokes = try decoder.decode([BezierStrokeData].self, from: data)
             return strokes.map { BezierStroke(data: $0) }
-        }
-        catch {
+        } catch {
             print("Error reading JSON file: \(error)")
             return []
         }
     }
-    
+
     /// 画像を取得する
     func readImage(in dateStr: String) -> UIImage? {
         let imageFileURL = fileDir.appendingPathComponent("\(dateStr)/thumbnail.png")
@@ -255,7 +260,7 @@ final class ExternalStrokeFileWrapper {
             return nil
         }
     }
-    
+
     private func formattedDate(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale.current

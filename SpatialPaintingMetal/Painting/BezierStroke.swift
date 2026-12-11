@@ -7,8 +7,8 @@
 //
 
 import Foundation
-import simd
 import UIKit
+import simd
 
 /// ベジェ制御点の種類（JSON のキーは元アプリと同じ）
 enum ControlPointType: CaseIterable, Codable, Sendable {
@@ -153,7 +153,7 @@ final class BezierStroke {
     /// - Note: `points` には root の transform とアフィン変換を、`bezierPoints` にはアフィン変換のみを適用する
     func transferData(affine: simd_float4x4) -> BezierStrokeData {
         var data = self.data
-        data.points = points.map { matmul4x4_3x1(affine, rootTransform.transformPoint($0)) }
+        data.points = points.map { matmul4x4x3x1(affine, rootTransform.transformPoint($0)) }
         data.bezierPoints = data.bezierPoints.map { $0.applying(affine) }
         return data
     }
@@ -260,7 +260,10 @@ func points2Beziers(strokeId: UUID, points: [SIMD3<Float>], maxError: Float = 0.
 
 extension BezierStrokeData.ColorComponents {
     init(_ color: UIColor) {
-        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        var h: CGFloat = 0
+        var s: CGFloat = 0
+        var b: CGFloat = 0
+        var a: CGFloat = 0
         color.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
         self = .hsba(SIMD4<Float>(Float(h), Float(s), Float(b), Float(a)))
     }

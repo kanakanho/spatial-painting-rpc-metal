@@ -104,8 +104,8 @@ final class GPUMesh: @unchecked Sendable {
 
     convenience init?(vertices: [MeshVertex], indices: [UInt32], baseColor: SIMD4<Float> = .one) {
         guard !vertices.isEmpty, !indices.isEmpty,
-              let vb = GPU.device.makeBuffer(bytes: vertices, length: MemoryLayout<MeshVertex>.stride * vertices.count, options: .storageModeShared),
-              let ib = GPU.device.makeBuffer(bytes: indices, length: MemoryLayout<UInt32>.stride * indices.count, options: .storageModeShared)
+            let vb = GPU.device.makeBuffer(bytes: vertices, length: MemoryLayout<MeshVertex>.stride * vertices.count, options: .storageModeShared),
+            let ib = GPU.device.makeBuffer(bytes: indices, length: MemoryLayout<UInt32>.stride * indices.count, options: .storageModeShared)
         else { return nil }
         self.init(vertexBuffer: vb, indexBuffer: ib, indexCount: indices.count, indexType: .uint32, baseColor: baseColor)
     }
@@ -207,11 +207,14 @@ final class RenderSnapshotStore: @unchecked Sendable {
     private var snapshot = RenderSnapshot()
 
     func publish(_ s: RenderSnapshot) {
-        lock.lock(); snapshot = s; lock.unlock()
+        lock.lock()
+        snapshot = s
+        lock.unlock()
     }
 
     func current() -> RenderSnapshot {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         return snapshot
     }
 }
@@ -231,11 +234,14 @@ final class EnvironmentLightStore: @unchecked Sendable {
     private var probe: EnvironmentProbe?
 
     func publish(_ p: EnvironmentProbe?) {
-        lock.lock(); probe = p; lock.unlock()
+        lock.lock()
+        probe = p
+        lock.unlock()
     }
 
     func current() -> EnvironmentProbe? {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         return probe
     }
 }

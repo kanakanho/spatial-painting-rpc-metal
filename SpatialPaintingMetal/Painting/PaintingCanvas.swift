@@ -6,8 +6,8 @@
 //
 
 import Foundation
-import simd
 import UIKit
+import simd
 
 struct IndividualStroke {
     var currentStroke: BezierStroke?

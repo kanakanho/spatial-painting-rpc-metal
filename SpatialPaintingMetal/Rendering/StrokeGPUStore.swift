@@ -97,9 +97,13 @@ final class GPUArena<Element> {
         var result: [Range<Int>] = []
         result.reserveCapacity(ranges.count)
         for range in ranges {
-            guard !range.isEmpty else { result.append(0..<0); continue }
-            (newBuffer.contents() + cursor * stride).copyMemory(from: buffer.contents() + range.lowerBound * stride,
-                                                              byteCount: range.count * stride)
+            guard !range.isEmpty else {
+                result.append(0..<0)
+                continue
+            }
+            (newBuffer.contents() + cursor * stride).copyMemory(
+                from: buffer.contents() + range.lowerBound * stride,
+                byteCount: range.count * stride)
             result.append(cursor..<(cursor + range.count))
             cursor += range.count
         }
@@ -271,11 +275,15 @@ final class StrokeGPUStore {
             switch makeGeometry(entry.slot) {
             case .points(let vertices):
                 entry.pointRange = points.store(vertices)
-                entry.center = vertices.isEmpty ? .zero
+                entry.center =
+                    vertices.isEmpty
+                    ? .zero
                     : vertices.reduce(SIMD3<Float>.zero) { $0 + $1.positionRadius.xyz3 } / Float(vertices.count)
             case .bezier(let list):
                 entry.segmentRange = segments.store(list)
-                entry.center = list.isEmpty ? .zero
+                entry.center =
+                    list.isEmpty
+                    ? .zero
                     : list.reduce(SIMD3<Float>.zero) { $0 + $1.p0.xyz3 + $1.p3.xyz3 } / Float(list.count * 2)
             }
             entry.version = stroke.version
@@ -332,7 +340,7 @@ final class StrokeGPUStore {
         }
         points.advance()
         segments.advance()
-        controls.forEach { $0.advance() }
+        for control in controls { control.advance() }
         if infoTable.count < slotCount {
             infoTable.append(contentsOf: repeatElement(StrokeInfo(), count: slotCount - infoTable.count))
             infoDirty = true

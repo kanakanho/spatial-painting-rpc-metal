@@ -3,8 +3,8 @@
 //  SpatialPaintingMetal
 //
 
-import simd
 import UIKit
+import simd
 
 extension SIMD4 where Scalar == Float {
     var xyz3: SIMD3<Float> { SIMD3<Float>(x, y, z) }
@@ -40,7 +40,7 @@ extension simd_float4x4 {
 }
 
 /// 4x4 のアフィン行列を 3 次元の点に適用する
-func matmul4x4_3x1(_ m: simd_float4x4, _ v: SIMD3<Float>) -> SIMD3<Float> {
+func matmul4x4x3x1(_ m: simd_float4x4, _ v: SIMD3<Float>) -> SIMD3<Float> {
     m.transformPoint(v)
 }
 
@@ -82,11 +82,11 @@ func makeBoxTransformMatrix(center: SIMD3<Float>, longAxis: SIMD3<Float>, size: 
 }
 
 /// 線分 AB から点 C への垂線ベクトル
-func perpendicularVectorFromPointToSegment(A: SIMD3<Float>, B: SIMD3<Float>, C: SIMD3<Float>) -> SIMD3<Float> {
-    let AB = B - A
-    let AC = C - A
-    let t = simd_dot(AC, AB) / simd_dot(AB, AB)
-    return C - (A + t * AB)
+func perpendicularVectorFromPointToSegment(a: SIMD3<Float>, b: SIMD3<Float>, c: SIMD3<Float>) -> SIMD3<Float> {
+    let ab = b - a
+    let ac = c - a
+    let t = simd_dot(ac, ab) / simd_dot(ab, ab)
+    return c - (a + t * ab)
 }
 
 // MARK: - Color
@@ -94,11 +94,16 @@ func perpendicularVectorFromPointToSegment(A: SIMD3<Float>, B: SIMD3<Float>, C: 
 extension UIColor {
     /// レンダリング用のリニア RGBA
     var linearRGBA: SIMD4<Float> {
-        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        var r: CGFloat = 0
+        var g: CGFloat = 0
+        var b: CGFloat = 0
+        var a: CGFloat = 0
         if !getRed(&r, green: &g, blue: &b, alpha: &a) {
             var w: CGFloat = 0
             getWhite(&w, alpha: &a)
-            r = w; g = w; b = w
+            r = w
+            g = w
+            b = w
         }
         func lin(_ c: CGFloat) -> Float {
             let v = Float(c)
@@ -129,10 +134,16 @@ struct OrientedBox {
     /// 球との交差判定
     func intersects(sphereCenter c: SIMD3<Float>, radius r: Float) -> Bool {
         // 軸ごとにスケールを分離して、ワールドでの OBB にする
-        let ax = transform.columns.0.xyz3, ay = transform.columns.1.xyz3, az = transform.columns.2.xyz3
-        let lx = length(ax), ly = length(ay), lz = length(az)
+        let ax = transform.columns.0.xyz3
+        let ay = transform.columns.1.xyz3
+        let az = transform.columns.2.xyz3
+        let lx = length(ax)
+        let ly = length(ay)
+        let lz = length(az)
         guard lx > 0, ly > 0, lz > 0 else { return false }
-        let ux = ax / lx, uy = ay / ly, uz = az / lz
+        let ux = ax / lx
+        let uy = ay / ly
+        let uz = az / lz
         let h = SIMD3<Float>(halfExtents.x * lx, halfExtents.y * ly, halfExtents.z * lz)
         let d = c - transform.translation3
         let local = SIMD3<Float>(dot(d, ux), dot(d, uy), dot(d, uz))

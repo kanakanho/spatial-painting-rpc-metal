@@ -18,7 +18,7 @@ struct ToggleImmersiveSpaceButton: View {
                 case .open:
                     appModel.immersiveSpaceState = .inTransition
                     await dismissImmersiveSpace()
-                    // .closed は描画ループの終了（invalidated）で設定する
+                // .closed は描画ループの終了（invalidated）で設定する
                 case .closed:
                     appModel.immersiveSpaceState = .inTransition
                     switch await openImmersiveSpace(id: appModel.immersiveSpaceID) {

@@ -9,8 +9,8 @@
 
 import Foundation
 import ImmersiveRPCKit
-import simd
 import UIKit
+import simd
 
 /// RPC のハンドラ（受信したメソッドをキャンバスに適用する）
 @MainActor
@@ -186,14 +186,14 @@ struct PaintingEntity: RPCEntity {
         func applying(affineMatrix m: simd_float4x4) -> Self {
             switch self {
             case .addStrokePoint(let p):
-                return .addStrokePoint(.init(uuid: p.uuid, point: matmul4x4_3x1(m, p.point), userId: p.userId))
+                return .addStrokePoint(.init(uuid: p.uuid, point: matmul4x4x3x1(m, p.point), userId: p.userId))
             case .addBezierStrokePoints(let p):
                 return .addBezierStrokePoints(.init(userId: p.userId, bezierPoints: p.bezierPoints.map { $0.applying(m) }))
             case .addBezierStrokes(let p):
                 // 送信前に transferData で変換済みのものを渡すので、ここでは変換しない
                 return .addBezierStrokes(p)
             case .moveControlPoint(let p):
-                return .moveControlPoint(.init(strokeId: p.strokeId, controlPointId: p.controlPointId, controlType: p.controlType, newPosition: matmul4x4_3x1(m, p.newPosition)))
+                return .moveControlPoint(.init(strokeId: p.strokeId, controlPointId: p.controlPointId, controlType: p.controlType, newPosition: matmul4x4x3x1(m, p.newPosition)))
             }
         }
 

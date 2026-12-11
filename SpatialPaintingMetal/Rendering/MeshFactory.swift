@@ -8,8 +8,8 @@
 import Foundation
 import Metal
 import ModelIO
-import simd
 import UIKit
+import simd
 
 enum MeshFactory {
     /// 半径 1 の球
@@ -29,7 +29,8 @@ enum MeshFactory {
         let stride = UInt32(segments + 1)
         for r in 0..<UInt32(rings) {
             for s in 0..<UInt32(segments) {
-                let a = r * stride + s, b = a + stride
+                let a = r * stride + s
+                let b = a + stride
                 indices += [a, a + 1, b, a + 1, b + 1, b]
             }
         }
@@ -84,7 +85,7 @@ enum MeshFactory {
             mesh.addNormals(withAttributeNamed: MDLVertexAttributeNormal, creaseThreshold: 0.5)
         }
         guard let posData = mesh.vertexAttributeData(forAttributeNamed: MDLVertexAttributePosition, as: .float3),
-              let nrmData = mesh.vertexAttributeData(forAttributeNamed: MDLVertexAttributeNormal, as: .float3)
+            let nrmData = mesh.vertexAttributeData(forAttributeNamed: MDLVertexAttributeNormal, as: .float3)
         else { return [] }
 
         let world = MDLTransform.globalTransform(with: object, atTime: 0)
@@ -126,7 +127,9 @@ enum MeshFactory {
         case .color:
             if let c = base.color, let comps = c.components, comps.count >= 3 {
                 rgb = SIMD3(Float(comps[0]), Float(comps[1]), Float(comps[2]))
-            } else { return nil }
+            } else {
+                return nil
+            }
         default: return nil
         }
         var alpha: Float = 1

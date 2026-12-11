@@ -23,9 +23,9 @@ struct BezierPointData: Codable, Sendable {
     /// 全ての点にアフィン変換を適用する
     func applying(_ affine: simd_float4x4) -> BezierPointData {
         var data = self
-        data.end = end.map { matmul4x4_3x1(affine, $0) }
-        data.startControl = startControl.map { matmul4x4_3x1(affine, $0) }
-        data.endControl = endControl.map { matmul4x4_3x1(affine, $0) }
+        data.end = end.map { matmul4x4x3x1(affine, $0) }
+        data.startControl = startControl.map { matmul4x4x3x1(affine, $0) }
+        data.endControl = endControl.map { matmul4x4x3x1(affine, $0) }
         return data
     }
 }
@@ -103,7 +103,9 @@ struct BezierStrokeData: Codable, Sendable {
     }
 
     private static func rgbaToHSBA(_ rgba: SIMD4<Float>) -> SIMD4<Float> {
-        let r = rgba.x, g = rgba.y, b = rgba.z
+        let r = rgba.x
+        let g = rgba.y
+        let b = rgba.z
         let maxValue = max(r, g, b)
         let minValue = min(r, g, b)
         let delta = maxValue - minValue

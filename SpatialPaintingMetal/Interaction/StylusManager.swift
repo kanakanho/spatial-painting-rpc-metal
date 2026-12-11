@@ -35,18 +35,20 @@ final class StylusManager {
         for stylus in GCStylus.styli where stylus.productCategory == GCProductCategorySpatialStylus {
             Task { await setup(stylus: stylus) }
         }
-        observers.append(NotificationCenter.default.addObserver(forName: .GCStylusDidConnect, object: nil, queue: .main) { [weak self] note in
-            guard let stylus = note.object as? GCStylus, stylus.productCategory == GCProductCategorySpatialStylus else { return }
-            Task { @MainActor in await self?.setup(stylus: stylus) }
-        })
-        observers.append(NotificationCenter.default.addObserver(forName: .GCStylusDidDisconnect, object: nil, queue: .main) { [weak self] note in
-            guard let stylus = note.object as? GCStylus else { return }
-            Task { @MainActor in self?.disconnect(stylus: stylus) }
-        })
+        observers.append(
+            NotificationCenter.default.addObserver(forName: .GCStylusDidConnect, object: nil, queue: .main) { [weak self] note in
+                guard let stylus = note.object as? GCStylus, stylus.productCategory == GCProductCategorySpatialStylus else { return }
+                Task { @MainActor in await self?.setup(stylus: stylus) }
+            })
+        observers.append(
+            NotificationCenter.default.addObserver(forName: .GCStylusDidDisconnect, object: nil, queue: .main) { [weak self] note in
+                guard let stylus = note.object as? GCStylus else { return }
+                Task { @MainActor in self?.disconnect(stylus: stylus) }
+            })
     }
 
     func stop() {
-        observers.forEach { NotificationCenter.default.removeObserver($0) }
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers.removeAll()
         trackingTask?.cancel()
         session?.stop()
@@ -102,12 +104,15 @@ final class StylusManager {
         guard let haptics = stylus.haptics, let engine = haptics.createEngine(withLocality: .default) else { return }
         do {
             try engine.start()
-            let pattern = try CHHapticPattern(events: [
-                CHHapticEvent(eventType: .hapticTransient, parameters: [
-                    CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.8),
-                    CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.5),
-                ], relativeTime: 0),
-            ], parameters: [])
+            let pattern = try CHHapticPattern(
+                events: [
+                    CHHapticEvent(
+                        eventType: .hapticTransient,
+                        parameters: [
+                            CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.8),
+                            CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.5),
+                        ], relativeTime: 0)
+                ], parameters: [])
             hapticPlayer = try engine.makePlayer(with: pattern)
             hapticEngine = engine
         } catch {
@@ -123,7 +128,8 @@ final class StylusManager {
         guard let input = stylus.input else { return }
         input.inputStateQueueDepth = 1
         input.inputStateAvailableHandler = { [weak self] input in
-            var primary = false, secondary = false
+            var primary = false
+            var secondary = false
             var tip = false
             while let state = input.nextInputState() {
                 if state.buttons[.stylusPrimaryButton]?.pressedInput.isPressed == true { primary = true }

@@ -5,8 +5,8 @@
 //  RealityKit の CollisionEvents の代わりに、指先の球と各オブジェクトの重なりを毎フレーム調べる。
 //
 
-import simd
 import UIKit
+import simd
 
 /// 当たり判定の対象（元アプリでのエンティティ名に対応）
 enum ColliderID: Hashable {

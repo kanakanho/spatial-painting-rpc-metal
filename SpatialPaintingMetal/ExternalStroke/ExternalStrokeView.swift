@@ -9,18 +9,18 @@ import SwiftUI
 
 struct ExternalStrokeView: View {
     @Environment(AppModel.self) private var appModel
-    
+
     @Environment(\.displayScale) private var displayScale: CGFloat
-    
+
     @State private var imageURLs: [URL] = []
     @State private var selectedURL: URL?
-    
+
     @State var fileList: [String] = []
     @State var selectedFile: String = ""
-    
+
     @State private var isLoading: Bool = false
     @State private var isDeleteMode: Bool = false
-    
+
     var body: some View {
         VStack {
             if isDeleteMode {
@@ -41,7 +41,7 @@ struct ExternalStrokeView: View {
                 }
                 //.onAppear(perform: loadThumbnails)
                 .ignoresSafeArea(edges: .bottom)
-                
+
                 // ファイル読み込み
                 Button("Delete File") {
                     // 選択されたファイルを削除
@@ -64,7 +64,7 @@ struct ExternalStrokeView: View {
                     }
                 }
                 .padding(.top, 20)
-                
+
                 VStack(spacing: 0) {
                     // サムネイルグリッド
                     ThumbnailGridView(
@@ -81,7 +81,7 @@ struct ExternalStrokeView: View {
                     }
                 }
                 .ignoresSafeArea(edges: .bottom)
-                
+
                 // ファイル読み込み
                 Toggle("Load Stroke Mode", isOn: $isLoading)
                     .toggleStyle(.button)
@@ -99,7 +99,7 @@ struct ExternalStrokeView: View {
                             appModel.paintingCanvas.clearTmpStrokes()
                         }
                     }
-                
+
                 // ロードしたデータの確定
                 Button("Confirm Loaded Stroke") {
                     appModel.paintingCanvas.confirmTmpStrokes()
@@ -112,16 +112,16 @@ struct ExternalStrokeView: View {
                     isLoading = false
                 }
                 .padding(.bottom, 20)
-//                .disabled(!appModel.paintingCanvas.tmpStrokes.isEmpty)
-                
+                //                .disabled(!appModel.paintingCanvas.tmpStrokes.isEmpty)
+
             }
             Toggle("Delete Mode", isOn: $isDeleteMode)
                 .toggleStyle(.button)
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            
+
         }
-        .onAppear() {
+        .onAppear {
             fileList = appModel.externalStrokeFileWrapper.listDirs().map { $0.lastPathComponent }.sorted(by: >)
             imageURLs = loadThumbnails()
             appModel.externalStrokeFileWrapper.planeNormalVector = appModel.interaction.planeNormalVector
@@ -134,18 +134,18 @@ struct ExternalStrokeView: View {
             appModel.externalStrokeFileWrapper.isFileManagerActive = false
         }
     }
-    
+
     /// Documents/StrokeCanvas 以下をスキャンして thumbnail.png を集める
     private func loadThumbnails() -> [URL] {
         let docDir: URL = FileManager.default
             .urls(for: .documentDirectory, in: .userDomainMask)
             .first!
         let canvasDir: URL = docDir.appendingPathComponent("StrokeCanvas", isDirectory: true)
-        
+
         var urls: [URL] = []
-        
+
         for dir: String in fileList {
-            let thumb: URL = canvasDir.appendingPathComponent(dir+"/thumbnail.png")
+            let thumb: URL = canvasDir.appendingPathComponent(dir + "/thumbnail.png")
             if FileManager.default.fileExists(atPath: thumb.path) {
                 urls.append(thumb)
             }
@@ -156,14 +156,14 @@ struct ExternalStrokeView: View {
 
 /// サムネイル一覧＋選択ビュー
 struct ThumbnailGridView: View {
-    @Binding var imageURLs: [URL]    // サムネイル画像ファイルの URL 一覧
-    @Binding var selectedURL: URL?   // 選択中の画像 URL
-    
+    @Binding var imageURLs: [URL]  // サムネイル画像ファイルの URL 一覧
+    @Binding var selectedURL: URL?  // 選択中の画像 URL
+
     // Adaptive サイズのカラムレイアウト
     private let columns = [
         GridItem(.adaptive(minimum: 100), spacing: 16)
     ]
-    
+
     var body: some View {
         ScrollView {
             LazyVGrid(columns: columns, spacing: 16) {
@@ -180,26 +180,27 @@ struct ThumbnailGridView: View {
                                 .overlay(
                                     // 選択中はアクセントカラーで枠線
                                     RoundedRectangle(cornerRadius: 4)
-                                        .stroke(selectedURL == url
+                                        .stroke(
+                                            selectedURL == url
                                                 ? Color.accentColor
                                                 : Color.clear,
-                                                lineWidth: 4
-                                               )
+                                            lineWidth: 4
+                                        )
                                 )
                         }
-                        .buttonStyle(.plain) // フォーカス可能に
+                        .buttonStyle(.plain)  // フォーカス可能に
                     }
                 }
             }
             .padding()
         }
     }
-    
+
     /// URL から CGImage を生成
     private func loadCGImage(from url: URL) -> CGImage? {
         guard let data = try? Data(contentsOf: url),
-              let src  = CGImageSourceCreateWithData(data as CFData, nil),
-              let img  = CGImageSourceCreateImageAtIndex(src, 0, nil)
+            let src = CGImageSourceCreateWithData(data as CFData, nil),
+            let img = CGImageSourceCreateImageAtIndex(src, 0, nil)
         else { return nil }
         return img
     }
@@ -207,14 +208,14 @@ struct ThumbnailGridView: View {
 
 /// サムネイル一覧＋選択ビュー
 struct ThumbnailDeleteGridView: View {
-    @Binding var imageURLs: [URL]    // サムネイル画像ファイルの URL 一覧
-    @Binding var selectedURL: URL?   // 選択中の画像 URL
-    
+    @Binding var imageURLs: [URL]  // サムネイル画像ファイルの URL 一覧
+    @Binding var selectedURL: URL?  // 選択中の画像 URL
+
     // Adaptive サイズのカラムレイアウト
     private let columns = [
         GridItem(.adaptive(minimum: 100), spacing: 16)
     ]
-    
+
     var body: some View {
         ScrollView {
             LazyVGrid(columns: columns, spacing: 16) {
@@ -231,28 +232,28 @@ struct ThumbnailDeleteGridView: View {
                                 .overlay(
                                     // 選択中はアクセントカラーで枠線
                                     RoundedRectangle(cornerRadius: 4)
-                                        .stroke(selectedURL == url
+                                        .stroke(
+                                            selectedURL == url
                                                 ? Color.red
                                                 : Color.clear,
-                                                lineWidth: 4
-                                               )
+                                            lineWidth: 4
+                                        )
                                 )
                         }
-                        .buttonStyle(.plain) // フォーカス可能に
+                        .buttonStyle(.plain)  // フォーカス可能に
                     }
                 }
             }
             .padding()
         }
     }
-    
+
     /// URL から CGImage を生成
     private func loadCGImage(from url: URL) -> CGImage? {
         guard let data = try? Data(contentsOf: url),
-              let src  = CGImageSourceCreateWithData(data as CFData, nil),
-              let img  = CGImageSourceCreateImageAtIndex(src, 0, nil)
+            let src = CGImageSourceCreateWithData(data as CFData, nil),
+            let img = CGImageSourceCreateImageAtIndex(src, 0, nil)
         else { return nil }
         return img
     }
 }
-

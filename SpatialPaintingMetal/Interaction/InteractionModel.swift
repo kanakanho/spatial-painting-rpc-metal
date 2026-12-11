@@ -120,18 +120,20 @@ final class InteractionModel {
         app.environmentLightStore.publish(nil)
         let environment = EnvironmentLightEstimationProvider.isSupported ? EnvironmentLightEstimationProvider() : nil
         environmentLight = environment
-        let session = session, hand = handTracking, world = worldTracking
+        let session = session
+        let hand = handTracking
+        let world = worldTracking
         Task {
             #if !targetEnvironment(simulator)
-            var providers: [any DataProvider] = [hand, world]
-            if let environment { providers.append(environment) }
-            do {
-                try await session.run(providers)
-            } catch {
-                print("Failed to start session: \(error)")
-            }
+                var providers: [any DataProvider] = [hand, world]
+                if let environment { providers.append(environment) }
+                do {
+                    try await session.run(providers)
+                } catch {
+                    print("Failed to start session: \(error)")
+                }
             #else
-            try? await session.run([world])
+                try? await session.run([world])
             #endif
         }
         environmentTask?.cancel()
@@ -144,7 +146,7 @@ final class InteractionModel {
         }
         stylus.start()
         #if targetEnvironment(simulator)
-        setupSimulatorDemo()
+            setupSimulatorDemo()
         #endif
         loopTask?.cancel()
         loopTask = Task { [weak self] in
@@ -170,36 +172,36 @@ final class InteractionModel {
     }
 
     #if targetEnvironment(simulator)
-    /// シミュレーターには手がないので、描画を確認するためのストロークとパレットを正面に置く
-    /// （シミュレーターでは頭の位置が原点なので、目の高さ = y 0 付近に置く）
-    private func setupSimulatorDemo() {
-        guard canvas.strokes.isEmpty else { return }
-        let center = SIMD3<Float>(0.1, 0.42, -1.2)
-        for (k, color) in [UIColor.red, .cyan, .yellow].enumerated() {
-            var points: [SIMD3<Float>] = []
-            for i in 0..<120 {
-                let t = Float(i) / 119
-                let angle = t * 4 * .pi + Float(k) * 2.1
-                let r: Float = 0.08 + 0.12 * t
-                points.append(center + SIMD3(cos(angle) * r, (t - 0.5) * 0.3 + Float(k - 1) * 0.05, sin(angle) * r * 0.5))
+        /// シミュレーターには手がないので、描画を確認するためのストロークとパレットを正面に置く
+        /// （シミュレーターでは頭の位置が原点なので、目の高さ = y 0 付近に置く）
+        private func setupSimulatorDemo() {
+            guard canvas.strokes.isEmpty else { return }
+            let center = SIMD3<Float>(0.1, 0.42, -1.2)
+            for (k, color) in [UIColor.red, .cyan, .yellow].enumerated() {
+                var points: [SIMD3<Float>] = []
+                for i in 0..<120 {
+                    let t = Float(i) / 119
+                    let angle = t * 4 * .pi + Float(k) * 2.1
+                    let r: Float = 0.08 + 0.12 * t
+                    points.append(center + SIMD3(cos(angle) * r, (t - 0.5) * 0.3 + Float(k - 1) * 0.05, sin(angle) * r * 0.5))
+                }
+                let stroke = BezierStroke(uuid: UUID(), points: points, color: color, maxRadius: 0.006 + Float(k) * 0.004)
+                stroke.bezierPoints = points2Beziers(strokeId: stroke.uuid, points: points)
+                canvas.addBezierStroke(stroke)
             }
-            let stroke = BezierStroke(uuid: UUID(), points: points, color: color, maxRadius: 0.006 + Float(k) * 0.004)
-            stroke.bezierPoints = points2Beziers(strokeId: stroke.uuid, points: points)
-            canvas.addBezierStroke(stroke)
+            palette.enable()
+            palette.updatePosition(position: SIMD3(-0.45, -0.25, -0.9), unitVector: SIMD3(1, 0, 0), distVector: SIMD3(0, 0, 1))
+            palette.selectedBasicColorName = "red"
+            palette.colorScales["red"] = 1.3
+            palette.showSubColors(of: "red")
+            palette.updatePosition(position: SIMD3(-0.45, -0.25, -0.9), unitVector: SIMD3(1, 0, 0), distVector: SIMD3(0, 0, 1))
+            let plateCenter = SIMD3<Float>(0.4, -0.15, -0.8)
+            plateTransform = makeBoxTransformMatrix(center: plateCenter, longAxis: SIMD3(0, 0, -1), size: SIMD3(repeating: 2.5))
+            modeTransforms["edit"] = makeBoxTransformMatrix(center: plateCenter + SIMD3(0, 0.1, 0), longAxis: SIMD3(0, 0, -1), size: SIMD3(repeating: 2.0))
+            modeTransforms["draw"] = makeBoxTransformMatrix(center: plateCenter + SIMD3(0.08, 0.1, 0), longAxis: SIMD3(0, 0, -1), size: SIMD3(repeating: 2.5))
+            modeTransforms["bezier"] = makeBoxTransformMatrix(center: plateCenter + SIMD3(-0.08, 0.1, 0), longAxis: SIMD3(0, 0, -1), size: SIMD3(repeating: 2.0))
+            initBallTransform = simd_float4x4(translation: SIMD3(0, -0.3, -0.8))
         }
-        palette.enable()
-        palette.updatePosition(position: SIMD3(-0.45, -0.25, -0.9), unitVector: SIMD3(1, 0, 0), distVector: SIMD3(0, 0, 1))
-        palette.selectedBasicColorName = "red"
-        palette.colorScales["red"] = 1.3
-        palette.showSubColors(of: "red")
-        palette.updatePosition(position: SIMD3(-0.45, -0.25, -0.9), unitVector: SIMD3(1, 0, 0), distVector: SIMD3(0, 0, 1))
-        let plateCenter = SIMD3<Float>(0.4, -0.15, -0.8)
-        plateTransform = makeBoxTransformMatrix(center: plateCenter, longAxis: SIMD3(0, 0, -1), size: SIMD3(repeating: 2.5))
-        modeTransforms["edit"] = makeBoxTransformMatrix(center: plateCenter + SIMD3(0, 0.1, 0), longAxis: SIMD3(0, 0, -1), size: SIMD3(repeating: 2.0))
-        modeTransforms["draw"] = makeBoxTransformMatrix(center: plateCenter + SIMD3(0.08, 0.1, 0), longAxis: SIMD3(0, 0, -1), size: SIMD3(repeating: 2.5))
-        modeTransforms["bezier"] = makeBoxTransformMatrix(center: plateCenter + SIMD3(-0.08, 0.1, 0), longAxis: SIMD3(0, 0, -1), size: SIMD3(repeating: 2.0))
-        initBallTransform = simd_float4x4(translation: SIMD3(0, -0.3, -0.8))
-    }
     #endif
 
     // MARK: - 部屋の明るさ・色（環境プローブ）
@@ -284,7 +286,8 @@ final class InteractionModel {
 
     private func watchLeftPalm(handAnchor: HandAnchor) {
         guard let skeleton = handAnchor.handSkeleton,
-              let rightAnchor = rightHand, let rightSkeleton = rightAnchor.handSkeleton else { return }
+            let rightAnchor = rightHand, let rightSkeleton = rightAnchor.handSkeleton
+        else { return }
         func pos(_ joint: HandSkeleton.JointName) -> SIMD3<Float> {
             (handAnchor.originFromAnchorTransform * skeleton.joint(joint).anchorFromJointTransform).translation3
         }
@@ -308,7 +311,7 @@ final class InteractionModel {
 
         // 掌の座標軸
         let axis = simd_normalize(middlePos - wristPos)
-        let little = simd_normalize(perpendicularVectorFromPointToSegment(A: wristPos, B: middlePos, C: littlePos))
+        let little = simd_normalize(perpendicularVectorFromPointToSegment(a: wristPos, b: middlePos, c: littlePos))
         let normal = simd_cross(axis, little)
         let center = (wristPos + middlePos) / 2
         isHandOpen = true
@@ -572,7 +575,9 @@ final class InteractionModel {
             result.append(Collider(id: .mode(name), shape: .box(OrientedBox(transform: m, halfExtents: SIMD3(repeating: 0.02)))))
         }
         for (i, e) in canvas.eraserColliders.enumerated() {
-            result.append(Collider(id: .clear(strokeId: e.strokeId, index: i), shape: .box(OrientedBox(transform: simd_float4x4(translation: e.position), halfExtents: SIMD3(repeating: EraserCollider.halfExtent)))))
+            result.append(
+                Collider(
+                    id: .clear(strokeId: e.strokeId, index: i), shape: .box(OrientedBox(transform: simd_float4x4(translation: e.position), halfExtents: SIMD3(repeating: EraserCollider.halfExtent)))))
         }
         if canvas.isControlMode {
             // 制御点は大量にあるので、指先の近くのものだけ当たり判定に入れる
@@ -791,7 +796,8 @@ final class InteractionModel {
     /// 自分が描画中のストロークを確定する（自分の端末でベジェ化し、ベジェの情報と finishStroke を共有する）
     private func finishOwnStroke() {
         guard canvas.individualStrokeDic[myId]?.currentStroke != nil,
-              let bezierStroke = canvas.individualPoints2Bezier(userId: myId) else { return }
+            let bezierStroke = canvas.individualPoints2Bezier(userId: myId)
+        else { return }
         let points = bezierStroke.bezierPoints.map(\.data)
         rpc.sendTransformed(affineMatrixs: coordinateTransforms.affineMatrixs) { affine in
             .addBezierStrokePoints(.init(userId: self.myId, bezierPoints: points.map { $0.applying(affine) }))
@@ -888,7 +894,8 @@ final class InteractionModel {
         if session.matrixCount != lastMatrixCount {
             lastMatrixCount = session.matrixCount
             if session.matrixCount > 0, session.state == .getTransformMatrixHost,
-               let next = nextIndexFingerTipPosition(session) {
+                let next = nextIndexFingerTipPosition(session)
+            {
                 guideBallPosition = next
             }
         }
@@ -977,7 +984,8 @@ final class InteractionModel {
     private static func robustMeanPosition(of samples: [SIMD3<Float>]) -> (position: SIMD3<Float>, deviation: Float, stable: Bool)? {
         guard !samples.isEmpty else { return nil }
         func median(_ v: [Float]) -> Float {
-            let s = v.sorted(), m = s.count / 2
+            let s = v.sorted()
+            let m = s.count / 2
             return s.count % 2 == 0 ? (s[m - 1] + s[m]) / 2 : s[m]
         }
         let center = SIMD3(median(samples.map(\.x)), median(samples.map(\.y)), median(samples.map(\.z)))
@@ -1012,13 +1020,18 @@ final class InteractionModel {
     /// 1 本のストロークの制御点（端点の箱・ハンドルの線・ハンドルの球）を、ControlCategory ごとのリストにする
     private func makeControlInstances(_ stroke: BezierStroke, slot: Int) -> [[ControlInstance]] {
         var lists: [[ControlInstance]] = Array(repeating: [], count: ControlCategory.allCases.count)
-        func put(_ center: SIMD3<Float>, _ size: Float, axis: SIMD3<Float> = .zero, _ color: ControlColor,
-                 metallic: Bool = false, unlit: Bool = false, sphere: Bool = false) {
-            let category: ControlCategory = Self.controlPalette[Int(color.rawValue)].w < 0.999
+        func put(
+            _ center: SIMD3<Float>, _ size: Float, axis: SIMD3<Float> = .zero, _ color: ControlColor,
+            metallic: Bool = false, unlit: Bool = false, sphere: Bool = false
+        ) {
+            let category: ControlCategory =
+                Self.controlPalette[Int(color.rawValue)].w < 0.999
                 ? .translucentBox  // 半透明は箱だけ
                 : (sphere ? .opaqueSphere : .opaqueBox)
-            lists[category.rawValue].append(ControlInstance(center: center, size: size, axis: axis, color: color.rawValue,
-                                                            metallic: metallic, unlit: unlit, slot: slot))
+            lists[category.rawValue].append(
+                ControlInstance(
+                    center: center, size: size, axis: axis, color: color.rawValue,
+                    metallic: metallic, unlit: unlit, slot: slot))
         }
         let appearances = canvas.controlAppearances
         for point in stroke.bezierPoints {
@@ -1084,9 +1097,10 @@ final class InteractionModel {
             }
             // ベジェ編集中もストロークは不透明のまま（制御点は手前に重ねて描くので隠れない）
             let color = stroke.activeColor.linearRGBA
-            let item = StrokeDrawItem(slot: entry.slot, pointRange: entry.pointRange, segmentRange: entry.segmentRange,
-                                      maxRadius: stroke.maxRadius, center: entry.center,
-                                      transform: stroke.rootTransform, color: color, controlRanges: entry.controlRanges)
+            let item = StrokeDrawItem(
+                slot: entry.slot, pointRange: entry.pointRange, segmentRange: entry.segmentRange,
+                maxRadius: stroke.maxRadius, center: entry.center,
+                transform: stroke.rootTransform, color: color, controlRanges: entry.controlRanges)
             snapshot.strokes.append(item)
             gpuStore.setInfo(item.info, slot: entry.slot)
         }
@@ -1131,16 +1145,19 @@ final class InteractionModel {
             addModel(lib.board, plate, fallbackColor: UIColor(white: 0.85, alpha: 1))
             let b1 = plate * buttonOffset(pressed: isButtonPressed, second: false)
             addModel(lib.button, b1)
-            let saveIcon = isButtonPressed
+            let saveIcon =
+                isButtonPressed
                 ? simd_float4x4(translation: [0, 0.014, 0], rotation: simd_quatf(angle: .pi / 2, axis: [1, 0, 0]), scale: .one)
                 : simd_float4x4(translation: [0, 0.004, 0])
             addModel(lib.save, b1 * saveIcon, fallbackColor: .systemBlue)
             let b2 = plate * buttonOffset(pressed: isButton2Pressed, second: true)
             addModel(lib.button2, b2)
-            let loupe = isButton2Pressed
+            let loupe =
+                isButton2Pressed
                 ? simd_float4x4(translation: [0, 0.0165, 0], rotation: simd_quatf(angle: .pi / 2, axis: [1, 0, 0]), scale: .one)
                 : simd_float4x4(translation: [0, 0.0065, 0])
-            let film = isButton2Pressed
+            let film =
+                isButton2Pressed
                 ? simd_float4x4(translation: [0, 0.0155, -0.005], rotation: simd_quatf(angle: 75 * .pi / 180, axis: [1, 0, 0]), scale: .one)
                 : simd_float4x4(translation: [0, 0.0055, 0])
             addModel(lib.importLoupe, b2 * loupe, fallbackColor: .systemOrange)
@@ -1178,9 +1195,10 @@ final class InteractionModel {
         let slotBits = Float(bitPattern: UInt32(slot))
         let beziers = stroke.bezierPoints.beziers
         if !beziers.isEmpty {
-            return .bezier(beziers.map {
-                BezierSegment(p0: SIMD4($0[0], slotBits), p1: SIMD4($0[1], 0), p2: SIMD4($0[2], 0), p3: SIMD4($0[3], 0))
-            })
+            return .bezier(
+                beziers.map {
+                    BezierSegment(p0: SIMD4($0[0], slotBits), p1: SIMD4($0[1], 0), p2: SIMD4($0[2], 0), p3: SIMD4($0[3], 0))
+                })
         }
         return .points(makeStrokeVertices(stroke, slot: slot))
     }

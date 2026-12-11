@@ -72,13 +72,15 @@ final class Renderer: @unchecked Sendable {
     private let endFrameEvent: MTLSharedEvent
     private var committedFrameIndex: UInt64 = 0
 
-    init(layerRenderer: LayerRenderer,
-         worldTracking: WorldTrackingProvider,
-         snapshotStore: RenderSnapshotStore,
-         environmentLightStore: EnvironmentLightStore,
-         sphere: GPUMesh,
-         box: GPUMesh,
-         onStateChange: @escaping @Sendable (LayerRenderer.State) -> Void) {
+    init(
+        layerRenderer: LayerRenderer,
+        worldTracking: WorldTrackingProvider,
+        snapshotStore: RenderSnapshotStore,
+        environmentLightStore: EnvironmentLightStore,
+        sphere: GPUMesh,
+        box: GPUMesh,
+        onStateChange: @escaping @Sendable (LayerRenderer.State) -> Void
+    ) {
         self.layerRenderer = layerRenderer
         self.device = layerRenderer.device
         self.commandQueue = device.makeCommandQueue()!
@@ -301,8 +303,9 @@ final class Renderer: @unchecked Sendable {
                 encoder.setRenderPipelineState(bezierOpaque)
                 encoder.setVertexBuffer(shared.segments, offset: 0, index: 8)
                 setPass(mode: 0)
-                encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: Self.bezierVerticesPerSegment,
-                                       instanceCount: shared.segmentCount)
+                encoder.drawPrimitives(
+                    type: .triangleStrip, vertexStart: 0, vertexCount: Self.bezierVerticesPerSegment,
+                    instanceCount: shared.segmentCount)
             }
             // 制御点（不透明の箱・球）も種類ごとに 1 回
             if snapshot.drawControls {
@@ -369,8 +372,9 @@ final class Renderer: @unchecked Sendable {
                     for (pipelineState, depth) in [(bezierDepthOnly, depthWrite), (bezierTranslucent, depthNearestOnly)] {
                         encoder.setDepthStencilState(depth)
                         encoder.setRenderPipelineState(pipelineState)
-                        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: Self.bezierVerticesPerSegment,
-                                               instanceCount: stroke.segmentRange.count, baseInstance: stroke.segmentRange.lowerBound)
+                        encoder.drawPrimitives(
+                            type: .triangleStrip, vertexStart: 0, vertexCount: Self.bezierVerticesPerSegment,
+                            instanceCount: stroke.segmentRange.count, baseInstance: stroke.segmentRange.lowerBound)
                     }
                 } else {
                     encoder.setVertexBuffer(shared.points, offset: 0, index: 0)
@@ -434,8 +438,9 @@ final class Renderer: @unchecked Sendable {
             return
         }
         guard probe.version != environmentVersion,
-              probe.texture.textureType == .typeCube,
-              let encoder = commandBuffer.makeComputeCommandEncoder() else { return }
+            probe.texture.textureType == .typeCube,
+            let encoder = commandBuffer.makeComputeCommandEncoder()
+        else { return }
         environmentVersion = probe.version
         var params = EnvironmentSHParams(originFromProbe: probe.originFromProbe, exposure: Self.environmentExposure)
         encoder.setComputePipelineState(environmentSHPipeline)
@@ -487,8 +492,9 @@ final class Renderer: @unchecked Sendable {
         var spheres: [InstanceData] = []
         var boxes: [InstanceData] = []
         for item in items {
-            let d = InstanceData(model: item.transform, color: item.color,
-                                 params: SIMD4(item.metallic ? 1 : 0, item.unlit ? 1 : 0, 0, 0))
+            let d = InstanceData(
+                model: item.transform, color: item.color,
+                params: SIMD4(item.metallic ? 1 : 0, item.unlit ? 1 : 0, 0, 0))
             switch item.shape {
             case .sphere: spheres.append(d)
             case .box: boxes.append(d)
@@ -504,23 +510,27 @@ final class Renderer: @unchecked Sendable {
     }
 
     /// 制御点を種類ごとに 1 回で描く（手放した領域などはシェーダーが捨てる）
-    private func drawControls(_ category: ControlCategory, mesh: GPUMesh, _ shared: SharedBuffers,
-                              _ encoder: MTLRenderCommandEncoder, _ setPass: (UInt32, UInt32) -> Void) {
+    private func drawControls(
+        _ category: ControlCategory, mesh: GPUMesh, _ shared: SharedBuffers,
+        _ encoder: MTLRenderCommandEncoder, _ setPass: (UInt32, UInt32) -> Void
+    ) {
         let count = shared.controlCounts[category.rawValue]
         guard count > 0 else { return }
         setPass(1, UInt32(category.rawValue))
         encoder.setVertexBuffer(mesh.vertexBuffer, offset: 0, index: 0)
         encoder.setVertexBuffer(shared.controls[category.rawValue], offset: 0, index: 4)
-        encoder.drawIndexedPrimitives(type: .triangle, indexCount: mesh.indexCount, indexType: mesh.indexType,
-                                      indexBuffer: mesh.indexBuffer, indexBufferOffset: 0, instanceCount: count)
+        encoder.drawIndexedPrimitives(
+            type: .triangle, indexCount: mesh.indexCount, indexType: mesh.indexType,
+            indexBuffer: mesh.indexBuffer, indexBufferOffset: 0, instanceCount: count)
     }
 
     private func encodeBatch(_ batch: [Batch], _ encoder: MTLRenderCommandEncoder) {
         for b in batch {
             encoder.setVertexBuffer(b.mesh.vertexBuffer, offset: 0, index: 0)
             encoder.setVertexBuffer(b.buffer, offset: b.offset, index: 4)
-            encoder.drawIndexedPrimitives(type: .triangle, indexCount: b.mesh.indexCount, indexType: b.mesh.indexType,
-                                          indexBuffer: b.mesh.indexBuffer, indexBufferOffset: 0, instanceCount: b.count)
+            encoder.drawIndexedPrimitives(
+                type: .triangle, indexCount: b.mesh.indexCount, indexType: b.mesh.indexType,
+                indexBuffer: b.mesh.indexBuffer, indexBufferOffset: 0, instanceCount: b.count)
         }
     }
 
